@@ -568,6 +568,10 @@
     <label class="chk" style="margin-top:12px;font-weight:400"><input type="checkbox" id="lrem"> Ghi nhớ đăng nhập trên máy này (30 ngày)</label>
     <button class="btn primary block" id="lbtn" type="submit">Đăng nhập</button>
     <div class="err" id="lerr"></div>
+    <div id="pwaBox" class="hidden" style="margin-top:16px;padding:10px 12px;border:1px solid #e0b100;background:#fff8e1;border-radius:6px;font-size:13px;line-height:1.5">
+      <b>Bản máy tính</b> (cài như phần mềm, mở nhanh, mất mạng vẫn xem và sửa được):
+      <a href="#" id="pwaLink" style="font-weight:bold">bấm vào đây để mở</a>, rồi bấm biểu tượng <b>Cài đặt</b> ở cuối thanh địa chỉ Chrome/Edge.
+    </div>
     <p class="hint" style="margin-top:16px;text-align:center">Tài khoản được cấp cho Ban CHQS xã/phường.<br>Quên mật khẩu: liên hệ Ban Chính sách, Phòng Chính trị, Bộ CHQS tỉnh.</p>
   </form>
   <footer class="ft" style="margin-top:auto;width:100%">Hệ thống dùng nội bộ, phục vụ công tác chính sách — <b>Ban Chính sách, Phòng Chính trị, Bộ CHQS tỉnh Khánh Hòa</b></footer>
@@ -916,7 +920,7 @@
 
 <script>
 /* ================= KẾT NỐI MÁY CHỦ ================= */
-const UI_VERSION = '3.4.0 (28/11/2026)'; // phải trùng CFG.VERSION trong Code.gs — lệch nghĩa là trình duyệt đang giữ trang cũ
+const UI_VERSION = '3.4.1 (29/11/2026)'; // phải trùng CFG.VERSION trong Code.gs — lệch nghĩa là trình duyệt đang giữ trang cũ
 const S = { token:null, boot:null, cols:[], rows:[], view:[], page:1, per:50, cur:null, accounts:[], hs:{}, pdf:{}, dup:{}, mail:[], ls:[] };
 const $ = id => document.getElementById(id);
 const ZALO = 'https:' + '/' + '/zalo.me/'; // Apps Script xóa chuỗi có 2 gạch chéo liền nhau, nên phải ghép
@@ -1017,6 +1021,7 @@ async function startApp(mustChange){
     if (IS_APP) await appInit(); // v3.4
     S.boot = await api('bootstrap', S.token);
     $('btnApp').classList.toggle('hidden', !(IS_APP || PWA_URL));
+    $('btnApp').textContent = IS_APP ? 'Bản máy tính' : 'Tải bản máy tính';
     const u = S.boot.user, admin = u.role==='ADMIN';
     document.querySelectorAll('.admin-only').forEach(el => el.classList.toggle('hidden', !admin));
     $('btnRestore').classList.add('hidden');
@@ -1035,6 +1040,7 @@ async function startApp(mustChange){
     if (mustChange) openPw(true);
     else askProfileOnce();
     if (IS_APP) appFlush(); // v3.4: gửi các thay đổi lưu trên máy từ lần trước
+    if (IS_APP) setTimeout(() => { if (S.token) api('chiTraView', S.token, '').catch(() => {}); }, 4000); // v3.4.1: tải sẵn bảng Chi trả chạy ngầm để mở tab là có ngay
     refreshBadges();
     clearInterval(S.badgeT); S.badgeT = setInterval(()=>{ if (S.token && !document.hidden) refreshBadges(); }, 300000); // v2.7.1: 5 phút, tab ẩn thì không hỏi
   }finally{ busy(false); }
@@ -3552,12 +3558,12 @@ const IS_APP = !(window.google && google.script && google.script.run);
 const API_URL = 'https:' + '/' + '/script.google.com/macros/s/AKfycbxzDCdQTwH1GHW9zcfQ_SVWCyLyNSzqXFC8FRBwet1wGhIRd-ZLUieynI-UC7aOKUlF/exec';
 /* Đường link bản máy tính sau khi đưa lên GitHub Pages, ví dụ 'https:' + '/' + '/tenban.github.io/cbhuu/'.
    Điền vào thì trên bản web thường có nút "Bản máy tính" dẫn tới đó. Để trống thì không hiện nút. */
-const PWA_URL = '';
+const PWA_URL = 'https:' + '/' + '/nxbgda1-ship-it.github.io/cbhuu/';
 const APP = { q: [], err: [], ch: [], off: false, offT: 0, flushing: false, inst: null, dir: null, lastList: '', ready: false };
 /* Hàm đọc được lưu bản sao trên máy; nhóm SWR hiện ngay bản trên máy rồi tải bản mới chạy ngầm (cho nhanh) */
 const APP_CACHE = new Set(['bootstrap','listRecords','trangChu','badges','chiTraView','inboxList','hoSo360','dcList','bdList',
   'adminThongKe','adminListAccounts','adminListChanges','duToanBang','tepList']);
-const APP_SWR = new Set(['bootstrap','listRecords','trangChu']);
+const APP_SWR = new Set(['bootstrap','listRecords','trangChu','chiTraView']); /* v3.4.1: thêm Chi trả */
 
 const IDB = (() => {
   let dbp = null;
@@ -3601,6 +3607,8 @@ async function apiFetch(fn, args){
 async function appCall(fn, args){
   if (fn === 'getHoSo') return pdfGet(args);
   if (fn === 'uploadHoSo'){ const m = await apiFetch(fn, args); pdfSave(args[1], m.ten, args[2], m.luc); return m; }
+  if (fn === 'tepGet') return tepGetApp(args);
+  if (fn === 'tepUpload'){ const m = await apiFetch(fn, args); fileSave(DIR_TEP, 'tepmeta', m.ma, m.maXa, m.ten, args[3]); return m; }
   if (fn === 'saveRecord') return appSave(args);
   if (fn === 'listRecords'){ APP.lastList = JSON.stringify(args.slice(1)); return withQ(await cachedCall(fn, args), args); }
   if (APP_CACHE.has(fn)) return cachedCall(fn, args);
@@ -3636,6 +3644,11 @@ function appFresh(fn, args, oldV, v){
     }
   } else if (fn === 'trangChu'){ S.home = v; S.homeT = Date.now(); try{ if (S.tab === 'home') renderHome(); }catch(e){} }
   else if (fn === 'bootstrap'){ S.boot = v; try{ renderWho(); }catch(e){} }
+  else if (fn === 'chiTraView'){
+    /* chỉ vẽ lại khi tab Chi trả đang mở đúng phạm vi (xã / toàn tỉnh) vừa hỏi */
+    const ma = S.boot.user.role === 'ADMIN' ? $('ctXa').value : '';
+    if (String(args[1] || '') === String(ma || '') && !$('tab-ct').classList.contains('hidden')){ S.ct = v; S.ctStale = false; try{ renderChiTra(); }catch(e){} }
+  }
 }
 /* Điểm 6: báo hồ sơ vừa được NGƯỜI KHÁC sửa (so bản trên máy với bản mới) */
 function appNotify(oldV, v){
@@ -3731,60 +3744,108 @@ function showSyncErr(list){
     'Mở lại hồ sơ, nhập lại các mục này rồi bấm Lưu. Danh sách vẫn giữ trong nút "Bản máy tính" cho tới khi bấm "Đã xử lý".</p>' + body);
 }
 
-/* ---- Hồ sơ scan PDF: bản sao trong thư mục trên ổ cứng ---- */
-async function pdfDir(ask){
+/* ---- v3.4.1: bản sao file trên ổ cứng, chia 2 thư mục như trên Drive ----
+   Người dùng chọn 1 thư mục gốc (vd D:\CB_HUU); hệ thống tự tạo bên trong:
+     HO_SO_SCAN_CB_HUU\<xã>\...pdf       (hồ sơ scan của cán bộ)
+     TEP_DINH_KEM_CB_HUU\<xã>\...         (tệp đã ký: dự toán, báo cáo, phiếu di chuyển...)
+   Danh mục: pdfmeta2 = {ID cán bộ: {name, ma, luc}}, tepmeta = {mã tệp: {name, ma}} (mã tệp đổi mỗi lần thay nên bản trên máy luôn đúng). */
+const DIR_HS = 'HO_SO_SCAN_CB_HUU', DIR_TEP = 'TEP_DINH_KEM_CB_HUU';
+async function rootDir(ask){
   if (!('showDirectoryPicker' in window)) return null;
-  const h = APP.dir || await IDB.get('pdfdir'); if (!h) return null; APP.dir = h;
+  const h = APP.dir || await IDB.get('rootdir'); if (!h) return null; APP.dir = h;
   let p = 'denied';
   try{ p = await h.queryPermission({ mode: 'readwrite' }); if (p !== 'granted' && ask) p = await h.requestPermission({ mode: 'readwrite' }); }catch(e){}
   return p === 'granted' ? h : null;
 }
-async function pdfPick(){
+async function rootPick(){
   if (!('showDirectoryPicker' in window)) return toast('Trình duyệt này không chọn được thư mục. Dùng Chrome hoặc Edge trên máy tính.');
   try{
-    const h = await window.showDirectoryPicker({ id: 'cbh_pdf', mode: 'readwrite' });
-    APP.dir = h; await IDB.set('pdfdir', h); toast('Đã chọn thư mục lưu PDF: ' + h.name); openAppDlg();
+    const h = await window.showDirectoryPicker({ id: 'cbh_root', mode: 'readwrite' });
+    await h.getDirectoryHandle(DIR_HS, { create: true }); await h.getDirectoryHandle(DIR_TEP, { create: true });
+    APP.dir = h; await IDB.set('rootdir', h);
+    toast('Đã chọn thư mục "' + h.name + '" (đã tạo sẵn 2 thư mục con ' + DIR_HS + ' và ' + DIR_TEP + ').'); openAppDlg();
   }catch(e){}
+}
+function xaSub(ma){
+  ma = String(ma || '');
+  const x = ((S.boot && (S.boot.xaAll || S.boot.xa)) || []).find(z => String(z.ma) === ma || String(+z.ma) === String(+ma));
+  return x ? String(x.ma).padStart(2, '0') + '. ' + x.ten : (ma ? ma.padStart(2, '0') : 'Khac');
+}
+async function subDir(kind, ma, ask){
+  const r = await rootDir(ask); if (!r) return null;
+  return (await r.getDirectoryHandle(kind, { create: true })).getDirectoryHandle(xaSub(ma), { create: true });
 }
 const b64Bytes = b64 => { const bin = atob(b64), a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return a; };
 const blobB64 = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = rej; r.readAsDataURL(b); });
-async function pdfSave(id, name, b64, luc){
+const mimeOf = n => /\.pdf$/i.test(n) ? 'application/pdf' : /\.png$/i.test(n) ? 'image/png' : /\.jpe?g$/i.test(n) ? 'image/jpeg' : 'application/octet-stream';
+async function fileSave(kind, metaKey, key, ma, name, b64, extra){
   try{
-    const h = await pdfDir(false); if (!h || !name || !b64) return;
-    const fh = await h.getFileHandle(name, { create: true }), w = await fh.createWritable();
+    const d = await subDir(kind, ma, false); if (!d || !name || !b64) return false;
+    const fh = await d.getFileHandle(name, { create: true }), w = await fh.createWritable();
     await w.write(b64Bytes(b64)); await w.close();
-    const m = (await IDB.get('pdfmeta')) || {}; m[id] = { name, luc: luc || '' }; await IDB.set('pdfmeta', m);
-  }catch(e){}
+    const m = (await IDB.get(metaKey)) || {}; m[key] = Object.assign({ name, ma: String(ma || '') }, extra || {}); await IDB.set(metaKey, m);
+    return true;
+  }catch(e){ return false; }
 }
+async function fileRead(kind, loc){
+  const d = await subDir(kind, loc.ma, true); if (!d) throw new Error('Chưa cho phép đọc thư mục trên máy.');
+  const f = await (await d.getFileHandle(loc.name)).getFile();
+  return { name: loc.name, mime: f.type || mimeOf(loc.name), b64: await blobB64(f) };
+}
+/* Hồ sơ scan PDF: tên file trên Drive dạng 03_<ID>_<tên>.pdf → 2 số đầu là mã xã */
+const pdfSave = (id, name, b64, luc) => fileSave(DIR_HS, 'pdfmeta2', id, String(name || '').split('_')[0], name, b64, { luc: luc || '' });
 async function pdfGet(args){
-  const id = args[1], hs = S.hs[id] || {}, m = (await IDB.get('pdfmeta')) || {}, loc = m[id];
-  const h = loc ? await pdfDir(true) : null;
-  const readLocal = async () => { const f = await (await h.getFileHandle(loc.name)).getFile(); return { name: loc.name, mime: 'application/pdf', b64: await blobB64(f) }; };
+  const id = args[1], hs = S.hs[id] || {}, loc = ((await IDB.get('pdfmeta2')) || {})[id];
   /* bản trên máy còn đúng bản hiện hành (cùng thời điểm tải lên) → mở ngay, không cần tải về */
-  if (h && ((loc.luc && loc.luc === hs.luc) || navigator.onLine === false)){ try{ return await readLocal(); }catch(e){} }
+  if (loc && ((loc.luc && loc.luc === hs.luc) || navigator.onLine === false)){ try{ return await fileRead(DIR_HS, loc); }catch(e){} }
   try{ const f = await apiFetch('getHoSo', args); pdfSave(id, f.name, f.b64, hs.luc); return f; }
   catch(e){
-    if (e.off && h){ try{ const f = await readLocal(); toast('Đang mất mạng: mở bản PDF lưu trên máy.'); return f; }catch(e2){} }
+    if (e.off && loc){ try{ const f = await fileRead(DIR_HS, loc); toast('Đang mất mạng: mở bản PDF lưu trên máy.'); return f; }catch(e2){} }
     throw e;
   }
 }
-async function pdfAll(){
-  const h = await pdfDir(true); if (!h) return toast('Bấm "Chọn thư mục" để chọn nơi lưu PDF trước.');
-  const m = (await IDB.get('pdfmeta')) || {};
-  const ids = Object.keys(S.hs || {}).filter(id => !(m[id] && m[id].luc === S.hs[id].luc));
-  if (!ids.length) return toast('Hồ sơ scan của danh sách đang mở đã có đủ trên máy.');
-  const mb = ids.reduce((s, id) => s + (Number(S.hs[id].kb) || 0), 0) / 1024;
-  if (!confirm(`Tải ${ids.length} hồ sơ scan (khoảng ${mb.toFixed(0)} MB) về thư mục "${h.name}"?\nCó thể mất vài phút, trong lúc tải vẫn để trang mở.`)) return;
-  closeM('mInfo'); busy(true, 'Đang tải hồ sơ scan về máy...');
+/* Tệp đính kèm: tìm mã xã của tệp trong danh sách tệp đã tải (S.tepC) */
+function tepXaOf(ma){
+  const c = S.tepC || {};
+  for (const k of Object.keys(c)){ const t = (c[k].list || []).find(x => x.ma === ma); if (t) return t.maXa || ''; }
+  return '';
+}
+async function tepGetApp(args){
+  const ma = args[1], loc = ((await IDB.get('tepmeta')) || {})[ma];
+  if (loc){ try{ return await fileRead(DIR_TEP, loc); }catch(e){} }
+  const f = await apiFetch('tepGet', args);
+  fileSave(DIR_TEP, 'tepmeta', ma, tepXaOf(ma), f.name, f.b64);
+  return f;
+}
+async function bulkGet(what){
+  const r = await rootDir(true); if (!r) return toast('Bấm "Chọn thư mục" để chọn nơi lưu trên máy trước.');
+  let items = [];
+  if (what === 'hs'){
+    const m = (await IDB.get('pdfmeta2')) || {};
+    items = Object.keys(S.hs || {}).filter(id => !(m[id] && m[id].luc === S.hs[id].luc))
+      .map(id => ({ kb: +S.hs[id].kb || 0, go: async () => { const f = await apiFetch('getHoSo', [S.token, id]); await pdfSave(id, f.name, f.b64, S.hs[id].luc); } }));
+  } else {
+    busy(true, 'Đang lấy danh sách tệp đính kèm...');
+    const all = [];
+    try{ for (const n of ['DT', 'BC', 'DC']){ try{ (await tepListC(n, true)).forEach(t => all.push(t)); }catch(e){ if (e.off) break; } } }
+    finally{ busy(false); }
+    const m = (await IDB.get('tepmeta')) || {};
+    items = all.filter(t => t.ma && !m[t.ma])
+      .map(t => ({ kb: +t.kb || 0, go: async () => { const f = await apiFetch('tepGet', [S.token, t.ma]); await fileSave(DIR_TEP, 'tepmeta', t.ma, t.maXa, f.name, f.b64); } }));
+  }
+  const ten = what === 'hs' ? 'hồ sơ scan' : 'tệp đính kèm';
+  if (!items.length) return toast('Các ' + ten + ' đã có đủ trên máy.');
+  const mb = items.reduce((s, x) => s + x.kb, 0) / 1024;
+  if (!confirm(`Tải ${items.length} ${ten} (khoảng ${mb.toFixed(0)} MB) về thư mục "${r.name}"?\nCó thể mất vài phút, trong lúc tải vẫn để trang mở.`)) return;
+  closeM('mInfo'); busy(true, 'Đang tải về máy...');
   let n = 0, loi = 0, dung = false;
   try{
-    for (const id of ids){
-      $('busyT').textContent = `Đang tải hồ sơ scan về máy ${++n}/${ids.length}...`;
-      try{ const f = await apiFetch('getHoSo', [S.token, id]); await pdfSave(id, f.name, f.b64, S.hs[id].luc); }
-      catch(e){ loi++; if (e.off){ dung = true; break; } }
+    for (const it of items){
+      $('busyT').textContent = `Đang tải ${ten} về máy ${++n}/${items.length}...`;
+      try{ await it.go(); }catch(e){ loi++; if (e.off){ dung = true; break; } }
     }
   }finally{ busy(false); }
-  toast(dung ? 'Mất mạng giữa chừng, đã dừng. Bấm lại để tải tiếp.' : `Xong: ${n - loi} hồ sơ đã lưu trên máy${loi ? ', ' + loi + ' hồ sơ lỗi' : ''}.`);
+  toast(dung ? 'Mất mạng giữa chừng, đã dừng. Bấm lại để tải tiếp.' : `Xong: ${n - loi} ${ten} đã lưu trên máy${loi ? ', ' + loi + ' lỗi' : ''}.`);
 }
 
 /* ---- Thanh trạng thái góc dưới + hộp "Bản máy tính" ---- */
@@ -3808,8 +3869,8 @@ function updateAppBar(){
   b.style.color = '#222'; b.style.border = '1px solid ' + (APP.off || APP.err.length ? '#e0b100' : '#1e7b34');
 }
 async function openAppDlg(){
-  if (!IS_APP){ if (PWA_URL) window.open(PWA_URL, '_blank'); return; }
-  const h = APP.dir || await IDB.get('pdfdir'), m = (await IDB.get('pdfmeta')) || {};
+  if (!IS_APP){ if (PWA_URL) window.open(PWA_URL, '_blank'); return; } /* bản web thường: mở trang bản máy tính để cài */
+  const h = APP.dir || await IDB.get('rootdir'), m = (await IDB.get('pdfmeta2')) || {}, nTep = Object.keys((await IDB.get('tepmeta')) || {}).length;
   const nHs = Object.keys(S.hs || {}).length, coMay = Object.keys(S.hs || {}).filter(id => m[id] && m[id].luc === S.hs[id].luc).length;
   const sec = (t, x) => `<div style="margin-top:14px"><b>${t}</b><div style="margin-top:4px">${x}</div></div>`;
   const li = a => '<ul style="margin:4px 0 0 18px;padding:0">' + a.join('') + '</ul>';
@@ -3821,9 +3882,12 @@ async function openAppDlg(){
     '<button class="btn sm" data-app="errv" style="margin-top:6px">Xem các mục đã nhập</button> <button class="btn sm" data-app="errx" style="margin-top:6px">Đã xử lý, xóa danh sách</button>');
   if (APP.ch.length) html += sec('Hồ sơ vừa được người khác sửa (' + APP.ch.length + ')', li(APP.ch.slice(0, 30).map(x => `<li><a href="#" data-app-open="${esc(x.id)}">${esc(x.ten)}</a> · ${esc(x.boi)} · ${esc(x.luc)}</li>`)) +
     (APP.ch.length > 30 ? '<div class="hint">... và ' + (APP.ch.length - 30) + ' hồ sơ khác</div>' : '') + '<button class="btn sm" data-app="chx" style="margin-top:6px">Đã xem</button>');
-  html += sec('Hồ sơ scan PDF trên ổ cứng', !('showDirectoryPicker' in window) ? 'Trình duyệt này không hỗ trợ. Dùng Chrome hoặc Edge trên máy tính.' :
-    (h ? 'Thư mục: <b>' + esc(h.name) + '</b> · đã có ' + coMay + '/' + nHs + ' hồ sơ của danh sách đang mở. Mỗi lần xem hoặc tải lên PDF, hệ thống tự lưu một bản vào đây; lần sau mở thẳng từ máy, mất mạng vẫn xem được.' : 'Chưa chọn thư mục. Chọn một thư mục (ví dụ D:\\HO_SO_CB_HUU) để lưu bản sao PDF.') +
-    '<div style="margin-top:6px"><button class="btn sm" data-app="pick">' + (h ? 'Đổi thư mục' : 'Chọn thư mục') + '</button>' + (h ? ' <button class="btn sm" data-app="all">Tải hết PDF của danh sách đang mở về máy</button>' : '') + '</div>');
+  html += sec('Lưu file trên ổ cứng (hồ sơ scan PDF và tệp đính kèm)', !('showDirectoryPicker' in window) ? 'Trình duyệt này không hỗ trợ. Dùng Chrome hoặc Edge trên máy tính.' :
+    (h ? 'Thư mục: <b>' + esc(h.name) + '</b>, gồm 2 thư mục con như trên Drive: <b>' + DIR_HS + '</b> (hồ sơ scan, đã có ' + coMay + '/' + nHs + ' hồ sơ của danh sách đang mở) và <b>' + DIR_TEP + '</b> (' + nTep + ' tệp đính kèm). ' +
+      'Mỗi lần xem hoặc tải lên file, hệ thống tự lưu một bản vào đây (chia theo xã); lần sau mở thẳng từ máy, mất mạng vẫn xem được.'
+      : 'Chưa chọn thư mục. Chọn một thư mục (ví dụ D:\\CB_HUU), hệ thống tự tạo bên trong 2 thư mục ' + DIR_HS + ' và ' + DIR_TEP + '.') +
+    '<div style="margin-top:6px"><button class="btn sm" data-app="pick">' + (h ? 'Đổi thư mục' : 'Chọn thư mục') + '</button>' +
+    (h ? ' <button class="btn sm" data-app="all">Tải hết hồ sơ scan của danh sách đang mở</button> <button class="btn sm" data-app="tepall">Tải hết tệp đính kèm</button>' : '') + '</div>');
   if (APP.inst) html += sec('Cài đặt', '<button class="btn sm primary" data-app="inst">Cài đặt thành phần mềm trên máy này</button>');
   html += sec('Dữ liệu trên máy này', 'Bản sao danh sách lưu trong Chrome/Edge của máy này, tự xóa khi bấm Đăng xuất. Không cài bản máy tính trên máy dùng chung hoặc máy có nhiều người dùng.' +
     '<div class="hint" style="margin-top:4px">Phiên bản giao diện ' + esc(UI_VERSION) + '</div>');
@@ -3838,8 +3902,9 @@ document.addEventListener('click', async e => {
   else if (a === 'errv') showSyncErr(APP.err);
   else if (a === 'errx'){ APP.err = []; await saveErr(); updateAppBar(); openAppDlg(); }
   else if (a === 'chx'){ APP.ch = []; await IDB.set('ch|' + appUser(), []); updateAppBar(); openAppDlg(); }
-  else if (a === 'pick') pdfPick();
-  else if (a === 'all') pdfAll();
+  else if (a === 'pick') rootPick();
+  else if (a === 'all') bulkGet('hs');
+  else if (a === 'tepall') bulkGet('tep');
   else if (a === 'inst' && APP.inst){ APP.inst.prompt(); try{ await APP.inst.userChoice; }catch(e2){} APP.inst = null; closeM('mInfo'); }
 });
 /* Gọi đầu startApp: nạp hàng chờ của tài khoản này */
@@ -3849,10 +3914,10 @@ async function appInit(){
   APP.q = (await IDB.get('q|' + u)) || []; APP.err = (await IDB.get('e|' + u)) || []; APP.ch = (await IDB.get('ch|' + u)) || [];
   APP.ready = true; updateAppBar();
 }
-/* Đăng xuất trên bản máy tính: xóa bản sao dữ liệu của máy (giữ thư mục PDF đã chọn) */
+/* Đăng xuất trên bản máy tính: xóa bản sao dữ liệu của máy (giữ thư mục lưu file đã chọn và danh mục file) */
 async function appWipe(){
   const ks = await IDB.keys();
-  for (const k of ks) if (k !== 'pdfdir' && k !== 'pdfmeta') await IDB.del(k);
+  for (const k of ks) if (k !== 'rootdir' && k !== 'pdfmeta2' && k !== 'tepmeta') await IDB.del(k);
   APP.q = []; APP.err = []; APP.ch = []; APP.off = false; updateAppBar();
 }
 if (IS_APP){
@@ -3871,6 +3936,7 @@ if (IS_APP){
 }
 
 /* ================= KHỞI ĐỘNG ================= */
+if (!IS_APP && PWA_URL){ $('pwaBox').classList.remove('hidden'); $('pwaLink').onclick = e => { e.preventDefault(); window.open(PWA_URL, '_blank'); }; } // v3.4.1
 (async function(){
   if (pref('cbh_user')) $('lu').value = pref('cbh_user');
   $('lrem').checked = pref('cbh_rem') === '1';
