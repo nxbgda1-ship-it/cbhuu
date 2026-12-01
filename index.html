@@ -20,6 +20,7 @@
   *{box-sizing:border-box}
   html,body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 Arial,"Segoe UI",Roboto,sans-serif}
   button,input,select{font:inherit}
+  #mBhn textarea,#mBhnX textarea{width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--line);border-radius:6px;font:inherit}
   .hidden{display:none!important}
   /* ---- login ---- */
   #login{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:16px;
@@ -922,7 +923,13 @@
       <label class="req">Cán bộ đề nghị</label><div id="bhWho"></div>
       <div class="grid2" style="display:grid;grid-template-columns:1fr 160px;gap:0 12px">
         <div><label for="bhQue">Quê quán</label><input id="bhQue" placeholder="Hội đồng giám định yêu cầu ghi"></div>
-        <div><label for="bhNgay" class="req">Ngày nhận hồ sơ</label><input id="bhNgay" placeholder="dd/mm/yyyy"></div>
+        <div><label for="bhNgay" class="req" id="bhNgayLb">Ngày nhận hồ sơ</label><input id="bhNgay" placeholder="dd/mm/yyyy"></div>
+      </div>
+      <div id="bhCvBox" class="hidden" style="display:grid;grid-template-columns:1fr 150px 150px;gap:0 12px;background:#f6f8fb;border-radius:8px;padding:2px 10px 10px;margin-top:8px">
+        <div><label for="bhCvSo">Số công văn của UBND xã</label><input id="bhCvSo" placeholder="Ví dụ: 125/UBND"></div>
+        <div><label for="bhCvNgay">Ngày công văn</label><input id="bhCvNgay" placeholder="dd/mm/yyyy"></div>
+        <div><label for="bhTnhan" class="req">Ngày tỉnh nhận</label><input id="bhTnhan" placeholder="dd/mm/yyyy"></div>
+        <div class="hint" style="grid-column:1/-1;margin-top:6px">Xã gửi hồ sơ giấy, không dùng phần mềm: tỉnh nhập thay, hồ sơ vào thẳng danh sách chờ tỉnh kiểm tra. Hạn 03 ngày làm việc tính từ ngày tỉnh nhận. Các hồ sơ cùng số, ngày công văn được gộp 1 đợt.</div>
       </div>
       <label for="bhQ">Tìm trong danh mục bệnh hiểm nghèo (Thông tư 37, 58 bệnh)</label>
       <input id="bhQ" placeholder="Gõ tên bệnh hoặc mã, ví dụ: u ác tính, thận, C67, F20" autocomplete="off">
@@ -948,7 +955,7 @@
         <label for="bhTnTru">Nơi thường trú</label><input id="bhTnTru">
         <datalist id="dlGt"><option value="Nam"><option value="Nữ"></datalist>
       </details>
-      <label for="bhGc">Ghi chú của xã</label><input id="bhGc">
+      <label for="bhGc" id="bhGcLb">Ghi chú của xã</label><input id="bhGc">
       <div id="bhErr"></div>
     </div>
     <div class="dlg-f"><button class="btn" data-close>Hủy</button><button class="btn primary" id="btnBhOk">Lưu hồ sơ</button></div>
@@ -978,7 +985,7 @@
 
 <script>
 /* ================= KẾT NỐI MÁY CHỦ ================= */
-const UI_VERSION = '3.5.0 (01/12/2026)'; // phải trùng CFG.VERSION trong Code.gs — lệch nghĩa là trình duyệt đang giữ trang cũ
+const UI_VERSION = '3.5.1 (01/12/2026)'; // phải trùng CFG.VERSION trong Code.gs — lệch nghĩa là trình duyệt đang giữ trang cũ
 const S = { token:null, boot:null, cols:[], rows:[], view:[], page:1, per:50, cur:null, accounts:[], hs:{}, pdf:{}, dup:{}, mail:[], ls:[] };
 const $ = id => document.getElementById(id);
 const ZALO = 'https:' + '/' + '/zalo.me/'; // Apps Script xóa chuỗi có 2 gạch chéo liền nhau, nên phải ghép
@@ -3717,9 +3724,9 @@ async function renderBhn(force){
   const xong = L.filter(x => x.tt === BHN_TT_.hd || x.tt === BHN_TT_.ko || x.tt === BHN_TT_.tra);
   const rowT = x => `<tr><td>${adm ? sel('tinh') + esc(x.ma) + '">' : ''}</td><td>${nguoi(x)}</td><td>${bhnBenh_(x)}${x.que ? `<div class="hint">Quê quán: ${esc(x.que)}</div>` : ''}</td>` +
     `<td>${giay(x)}${x.gcXa ? `<div class="hint">Xã: ${esc(x.gcXa)}</div>` : ''}${x.gcTinh ? `<div class="hint">Tỉnh: ${esc(x.gcTinh)}</div>` : ''}</td>` +
-    `<td class="nw hint">${esc(x.guiLuc)}${hanTag_(x.guiLuc, 3)}</td><td>${adm ? `<button class="btn sm" data-bhnm01="${esc(x.ma)}">Đơn 01</button> <button class="btn sm" data-bhna="kt" data-ma="${esc(x.ma)}">Ghi kiểm tra</button> ` +
+    `<td class="nw hint">${esc(x.guiLuc)}${hanTag_(x.guiLuc, 3)}${String(x.dotXa || '').indexOf('GX') === 0 ? `<div class="hint" style="white-space:normal">${esc(x.guiBoi)}</div>` : ''}</td><td>${adm ? `<button class="btn sm" data-bhna="sua" data-ma="${esc(x.ma)}">Sửa</button> <button class="btn sm" data-bhnm01="${esc(x.ma)}">Đơn 01</button> <button class="btn sm" data-bhna="kt" data-ma="${esc(x.ma)}">Ghi kiểm tra</button> ` +
       `<button class="btn sm" data-bhna="tra" data-ma="${esc(x.ma)}">Trả xã bổ sung</button> <button class="btn sm danger" data-bhna="ko" data-ma="${esc(x.ma)}">Không đủ ĐK</button>` : bhnTag_(x.tt)}</td></tr>`;
-  const tbG = gui.length ? `<div class="tbl-wrap"><table class="tb3"><thead><tr><th>${adm ? '<input type="checkbox" data-bhnall="tinh" title="Chọn tất cả">' : ''}</th><th>Cán bộ</th><th>Tình trạng bệnh tật</th><th>Giấy tờ, ghi chú</th><th>Xã gửi lúc</th><th></th></tr></thead><tbody>` +
+  const tbG = gui.length ? `<div class="tbl-wrap"><table class="tb3"><thead><tr><th>${adm ? '<input type="checkbox" data-bhnall="tinh" title="Chọn tất cả">' : ''}</th><th>Cán bộ</th><th>Tình trạng bệnh tật</th><th>Giấy tờ, ghi chú</th><th>Xã gửi, tỉnh nhận</th><th></th></tr></thead><tbody>` +
     gui.map(rowT).join('') + '</tbody></table></div>' : '<p class="hint" style="margin:0">Không có hồ sơ nào chờ tỉnh kiểm tra.</p>';
   const dot = {}; L.filter(x => x.dotTinh).forEach(x => (dot[x.dotTinh] = dot[x.dotTinh] || []).push(x));
   const dk = Object.keys(dot).sort().reverse();
@@ -3731,9 +3738,9 @@ async function renderBhn(force){
     '</tbody></table></div>' : '<p class="hint" style="margin:0">Chưa có đợt đề nghị thẩm định nào.</p>';
   const tbXong = xong.length ? '<div class="tbl-wrap"><table class="tb3"><thead><tr><th>Cán bộ</th><th>Tình trạng bệnh tật</th><th>Kết quả kiểm tra</th><th>Lúc</th>' + (adm ? '<th></th>' : '') + '</tr></thead><tbody>' +
     xong.slice(0, 150).map(x => `<tr><td>${nguoi(x)}</td><td>${bhnBenh_(x)}</td><td>${bhnTag_(x.tt)}${x.deNghi ? `<div class="hint">${esc(x.deNghi)}${x.dotTinh ? ' · đợt ' + esc(x.dotTinh) : ''}</div>` : ''}${x.gcTinh ? `<div class="hint">${esc(x.gcTinh)}</div>` : ''}</td>` +
-      `<td class="hint nw">${esc(x.xlLuc)}<br>${esc(x.xlBoi)}</td>${adm ? `<td>${x.tt !== BHN_TT_.tra ? `<button class="btn sm" data-bhna="mo" data-ma="${esc(x.ma)}" title="Đưa hồ sơ về lại danh sách chờ kiểm tra">Mở lại</button>` : ''}</td>` : ''}</tr>`).join('') +
+      `<td class="hint nw">${esc(x.xlLuc)}<br>${esc(x.xlBoi)}</td>${adm ? `<td>${x.tt !== BHN_TT_.tra || String(x.dotXa || '').indexOf('GX') === 0 ? `<button class="btn sm" data-bhna="mo" data-ma="${esc(x.ma)}" title="Đưa hồ sơ về lại danh sách chờ kiểm tra">Mở lại</button>` : ''}</td>` : ''}</tr>`).join('') +
     '</tbody></table></div>' : '<p class="hint" style="margin:0">Chưa có.</p>';
-  box.innerHTML = '<div class="bdbar">' + (adm ? '<button class="btn" id="bhnTkAll" title="Thống kê mọi hồ sơ chưa có kết quả giám định (tồn), cùng bố cục file Thống kê hồ sơ bệnh hiểm nghèo">⬇ Thống kê hồ sơ tồn (Excel)</button>' : '') +
+  box.innerHTML = '<div class="bdbar">' + (adm ? '<button class="btn primary" id="bhnNewT" title="Xã không dùng phần mềm, gửi hồ sơ giấy: tỉnh nhập thay">+ Nhập hồ sơ xã gửi bằng giấy</button><button class="btn" id="bhnTkAll" title="Thống kê mọi hồ sơ chưa có kết quả giám định (tồn), cùng bố cục file Thống kê hồ sơ bệnh hiểm nghèo">⬇ Thống kê hồ sơ tồn (Excel)</button>' : '') +
     '<span class="sp" style="flex:1"></span><button class="btn" id="bhnReload">↻ Tải lại</button></div>' +
     `<div class="card" style="margin-bottom:14px"><h3>${adm ? 'Hồ sơ xã gửi, chờ tỉnh kiểm tra' : 'Hồ sơ xã mình đã gửi, đang chờ tỉnh kiểm tra'} <span class="tag ${gui.length ? 'warn' : 'ok'}">${gui.length}</span></h3>${tbG}` +
     (adm && gui.length ? '<div class="bdbar" style="margin:12px 0 0"><label style="margin:0">Đề nghị</label><input id="bhnDn" value="Tham mưu Hội đồng giám định" style="width:260px">' +
@@ -3743,11 +3750,16 @@ async function renderBhn(force){
 }
 
 /* ---------- Tiếp nhận / sửa hồ sơ ---------- */
-function openBhn(x, row){
+function openBhn(x, row, tinh){
   S.bhnEd = x || null; S.bhnRow = row || null; $('bhErr').innerHTML = '';
-  $('bhTitle').textContent = x ? 'Sửa hồ sơ đề nghị giám định ' + x.ma : 'Tiếp nhận hồ sơ đề nghị giám định bệnh hiểm nghèo';
+  const giay = !!(tinh || (x && isAdm() && String(x.dotXa || '').indexOf('GX') === 0)); S.bhnTinh = giay; /* v3.5.1: tỉnh nhập hồ sơ xã gửi giấy */
+  $('bhCvBox').classList.toggle('hidden', !giay); $('bhNgayLb').classList.toggle('req', !giay);
+  $('bhNgayLb').textContent = giay ? 'Ngày xã nhận hồ sơ' : 'Ngày nhận hồ sơ'; $('bhGcLb').textContent = giay ? 'Ghi chú (tỉnh ghi)' : 'Ghi chú của xã';
+  const cvm = /CV số (.+?)(?: ngày (\d{2}.\d{2}.\d{4}))?(?:,|\))/.exec((x && x.guiBoi) || '');
+  $('bhCvSo').value = cvm ? cvm[1] : ''; $('bhCvNgay').value = cvm && cvm[2] ? cvm[2] : ''; $('bhTnhan').value = x ? String(x.guiLuc || '').slice(0, 10) : today_();
+  $('bhTitle').textContent = x ? 'Sửa hồ sơ đề nghị giám định ' + x.ma : giay ? 'Nhập hồ sơ xã gửi bằng giấy' : 'Tiếp nhận hồ sơ đề nghị giám định bệnh hiểm nghèo';
   const tn = (x && x.tn) || {};
-  $('bhQue').value = x ? x.que || '' : ''; $('bhBenh').value = x ? x.benh || '' : ''; $('bhNgay').value = x ? x.ngayNhan || today_() : today_();
+  $('bhQue').value = x ? x.que || '' : ''; $('bhBenh').value = x ? x.benh || '' : ''; $('bhNgay').value = x ? x.ngayNhan || '' : giay ? '' : today_();
   $('bhDon').checked = !!(x && x.don); $('bhTom').checked = !!(x && x.tom); $('bhQd').checked = !!(x && x.qd); $('bhGc').value = x ? x.gcXa || '' : '';
   [['bhTnTen', 'ten'], ['bhTnGt', 'gt'], ['bhTnNs', 'ns'], ['bhTnCc', 'cccd'], ['bhTnTru', 'tru'], ['bhTnDt', 'dt'], ['bhTnQh', 'qh']].forEach(([id, k]) => $(id).value = tn[k] || '');
   $('bhTnBox').open = !!tn.ten;
@@ -3783,16 +3795,21 @@ $('bhQr').addEventListener('click', e => {
 $('btnBhOk').onclick = async () => {
   const x = S.bhnEd, r = S.bhnRow;
   if (!x && !r){ $('bhErr').innerHTML = '<div class="errbox">Chọn cán bộ đề nghị giám định.</div>'; return; }
-  const benh = $('bhBenh').value.trim(), ngay = normDate($('bhNgay').value);
+  const benh = $('bhBenh').value.trim(), ngay = normDate($('bhNgay').value), giay = S.bhnTinh;
   if (!benh){ $('bhErr').innerHTML = '<div class="errbox">Ghi tình trạng bệnh tật hiện nay.</div>'; return; }
-  if (!ngay){ $('bhErr').innerHTML = '<div class="errbox">Ngày nhận hồ sơ phải dạng dd/mm/yyyy.</div>'; return; }
+  const cvNgay = $('bhCvNgay').value.trim() ? normDate($('bhCvNgay').value) : '', tNhan = normDate($('bhTnhan').value);
+  if (giay && ($('bhCvNgay').value.trim() && !cvNgay || !tNhan)){ $('bhErr').innerHTML = '<div class="errbox">Ngày công văn, ngày tỉnh nhận phải dạng dd/mm/yyyy.</div>'; return; }
+  if (giay && $('bhNgay').value.trim() && !ngay){ $('bhErr').innerHTML = '<div class="errbox">Ngày xã nhận hồ sơ phải dạng dd/mm/yyyy.</div>'; return; }
+  if (!giay && !ngay){ $('bhErr').innerHTML = '<div class="errbox">Ngày nhận hồ sơ phải dạng dd/mm/yyyy.</div>'; return; }
   const tn = {}; [['bhTnTen', 'ten'], ['bhTnGt', 'gt'], ['bhTnNs', 'ns'], ['bhTnCc', 'cccd'], ['bhTnTru', 'tru'], ['bhTnDt', 'dt'], ['bhTnQh', 'qh']].forEach(([id, k]) => tn[k] = $(id).value.trim());
   const maBenh = bhnKhop_(benh).filter(k => k.b).map(k => k.b.stt).filter((v, i, a) => a.indexOf(v) === i).join(', ');
   $('btnBhOk').disabled = true;
   try{
     const ma = await api('bhnLuu', S.token, { ma: x ? x.ma : '', id: x ? x.id : r[ci('ID')], que: $('bhQue').value.trim(), benh, maBenh, tn,
-      don: $('bhDon').checked, tom: $('bhTom').checked, qd: $('bhQd').checked, ngayNhan: ngay, gcXa: $('bhGc').value.trim() });
-    closeM('mBhn'); toast((x ? 'Đã lưu hồ sơ ' : 'Đã tiếp nhận hồ sơ ') + ma + '. Bấm "Đơn 01" để in đơn cho người đề nghị ký.');
+      don: $('bhDon').checked, tom: $('bhTom').checked, qd: $('bhQd').checked, ngayNhan: ngay || '', gcXa: $('bhGc').value.trim(),
+      tinhNhap: giay, cvSo: giay ? $('bhCvSo').value.trim() : '', cvNgay: giay ? cvNgay : '', tinhNhan: giay ? tNhan : '' });
+    closeM('mBhn'); toast(giay ? (x ? 'Đã lưu hồ sơ ' : 'Đã nhập hồ sơ ') + ma + ', đang chờ tỉnh kiểm tra.' + ($('bhDon').checked && $('bhTom').checked && $('bhQd').checked ? '' : ' Còn thiếu giấy tờ, chưa lập đợt đề nghị được.')
+      : (x ? 'Đã lưu hồ sơ ' : 'Đã tiếp nhận hồ sơ ') + ma + '. Bấm "Đơn 01" để in đơn cho người đề nghị ký.');
     S.bhnL = null; renderBhn(true);
   }catch(err){ $('bhErr').innerHTML = `<div class="errbox">${esc(err.message)}</div>`; }
   finally{ $('btnBhOk').disabled = false; }
@@ -3807,6 +3824,7 @@ $('bhnBody').addEventListener('click', async e => {
   const t = e.target;
   if (t.id === 'bhnReload') return renderBhn(true);
   if (t.id === 'bhnNew') return openBhn(null, null);
+  if (t.id === 'bhnNewT') return openBhn(null, null, true);
   if (t.id === 'bhnTkAll') return bhnTkXls_(((S.bhnL && S.bhnL.list) || []).filter(x => [BHN_TT_.xa, BHN_TT_.gui, BHN_TT_.tra, BHN_TT_.hd].includes(x.tt)), 'Thong ke ho so BHN ton ' + today_().split('/').join('.'));
   if (t.id === 'bhnCvNhap'){
     const R = bhnChon_('xa').map(bhnFind_).filter(Boolean); if (!R.length) return toast('Chọn ít nhất 1 hồ sơ.');
