@@ -262,9 +262,10 @@
   .step .n{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;font-size:11px;font-weight:700;margin-right:6px;color:#fff;background:#9e9e9e}
   .step .t{font-size:13px;font-weight:600}
   .step .s{font-size:11px;color:var(--muted);margin-top:3px}
+  .step:not(.soon) .n{background:var(--navy)}.step:not(.soon) .t{color:var(--navy)}.step:not(.soon):hover{background:#f7f9fc}
   .step.ok .n{background:var(--green)}.step.doing .n{background:#e0a100}.step.late .n{background:var(--red)}
   .step.sel{background:var(--cream);box-shadow:inset 0 -3px 0 var(--navy)}
-  .step.soon{cursor:default;opacity:.6}
+  .step.soon{cursor:default;opacity:.45;background:#f3f3f3;filter:grayscale(1)}
   .kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px;margin:0 0 12px}
   .kpi{background:#fff;border:1px solid var(--line);border-top:4px solid var(--navy);border-radius:4px;padding:10px 12px;cursor:pointer}
   .kpi:hover{background:#fffaf0}
@@ -921,8 +922,7 @@
     <div class="dlg-h"><h3 id="bhTitle">Tiếp nhận hồ sơ đề nghị giám định bệnh hiểm nghèo</h3><button class="x" data-close>×</button></div>
     <div class="dlg-b">
       <label class="req">Cán bộ đề nghị</label><div id="bhWho"></div>
-      <div class="grid2" style="display:grid;grid-template-columns:1fr 160px;gap:0 12px">
-        <div><label for="bhQue">Quê quán</label><input id="bhQue" placeholder="Hội đồng giám định yêu cầu ghi"></div>
+      <div class="grid2" style="display:grid;grid-template-columns:200px;gap:0 12px">
         <div><label for="bhNgay" class="req" id="bhNgayLb">Ngày nhận hồ sơ</label><input id="bhNgay" placeholder="dd/mm/yyyy"></div>
       </div>
       <div id="bhCvBox" class="hidden" style="display:grid;grid-template-columns:1fr 150px 150px;gap:0 12px;background:#f6f8fb;border-radius:8px;padding:2px 10px 10px;margin-top:8px">
@@ -985,7 +985,7 @@
 
 <script>
 /* ================= KẾT NỐI MÁY CHỦ ================= */
-const UI_VERSION = '3.5.1 (01/12/2026)'; // phải trùng CFG.VERSION trong Code.gs — lệch nghĩa là trình duyệt đang giữ trang cũ
+const UI_VERSION = '3.5.2 (02/12/2026)'; // phải trùng CFG.VERSION trong Code.gs — lệch nghĩa là trình duyệt đang giữ trang cũ
 const S = { token:null, boot:null, cols:[], rows:[], view:[], page:1, per:50, cur:null, accounts:[], hs:{}, pdf:{}, dup:{}, mail:[], ls:[] };
 const $ = id => document.getElementById(id);
 const ZALO = 'https:' + '/' + '/zalo.me/'; // Apps Script xóa chuỗi có 2 gạch chéo liền nhau, nên phải ghép
@@ -3286,7 +3286,7 @@ $('btnDc06').onclick = () => { if (S.cur) openDc06(S.cur); };
 const DOC_CSS_ = 'body{font-family:"Times New Roman",serif;font-size:12pt}table{border-collapse:collapse;width:100%}' +
   'td,th{border:1px solid #000;padding:2pt 4pt;vertical-align:top;font-size:10.5pt}th{font-weight:bold;text-align:center;vertical-align:middle}' +
   '.n{text-align:right;white-space:nowrap}.c{text-align:center}.ct{text-align:center}tr.l0 td,tr.b td,tr.gr td{font-weight:bold}tr.l1 td{font-weight:bold}' +
-  'table.nb td{border:0;font-size:12pt}p{margin:3pt 0}.dl{line-height:1.6}';
+  'table.nb td{border:0;font-size:12pt}p{margin:3pt 0}.dl{line-height:1.6}table.ds td,table.ds th{font-size:12pt}';
 function dlHtml(name, body, kind, land){
   const pg = land ? 'size:841.9pt 595.3pt;mso-page-orientation:landscape;margin:40pt 36pt' : 'size:595.3pt 841.9pt;margin:56pt 42pt 56pt 85pt';
   const html = '﻿<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns:x="urn:schemas-microsoft-com:office:excel">' +
@@ -3692,7 +3692,7 @@ async function renderBhn(force){
     const cho = L.filter(x => x.tt === BHN_TT_.xa || x.tt === BHN_TT_.tra);
     const dot = {}; L.filter(x => x.dotXa).forEach(x => (dot[x.dotXa] = dot[x.dotXa] || []).push(x));
     const dk = Object.keys(dot).sort().reverse();
-    const rowX = x => `<tr><td>${sel('xa')}${esc(x.ma)}"></td><td>${nguoi(x)}</td><td>${bhnBenh_(x)}${x.que ? `<div class="hint">Quê quán: ${esc(x.que)}</div>` : ''}</td>` +
+    const rowX = x => `<tr><td>${sel('xa')}${esc(x.ma)}"></td><td>${nguoi(x)}</td><td>${bhnBenh_(x)}</td>` +
       `<td>${giay(x)}</td><td class="nw">${esc(x.ngayNhan)}${hanTag_(x.ngayNhan, 3)}</td><td>${bhnTag_(x.tt)}${x.gcTinh ? `<div class="hint">Tỉnh: ${esc(x.gcTinh)}</div>` : ''}</td>` +
       `<td><button class="btn sm" data-bhna="sua" data-ma="${esc(x.ma)}">Sửa</button> <button class="btn sm" data-bhnm01="${esc(x.ma)}" title="Tải đơn Mẫu 01 (Word) điền sẵn để người đề nghị ký">Đơn 01</button> ` +
       `<button class="btn sm" data-tepup="BHN_HS" data-ref="${esc(x.ma)}" title="Bản scan PDF gồm đơn đã ký, tóm tắt hồ sơ bệnh án, QĐ hưởng hưu">${F['BHN_HS:' + x.ma] ? 'Thay bản scan' : 'Tải lên bản scan'}</button> ` +
@@ -3711,7 +3711,7 @@ async function renderBhn(force){
       '<li>Đơn đề nghị theo <b>Mẫu số 01</b>: bấm <b>Đơn 01</b> ở từng hồ sơ để tải bản Word đã điền sẵn thông tin cán bộ, in cho người đề nghị ký (hoặc bản trống để tự điền). Cán bộ không tự viết đơn được thì thân nhân (người được ủy quyền) ghi cả phần 1 và phần 2.</li>' +
       '<li><b>Tóm tắt hồ sơ bệnh án</b> (hoặc giấy ra viện ghi rõ chẩn đoán, mã bệnh) của cơ sở khám bệnh, chữa bệnh.</li>' +
       '<li>Bản sao <b>quyết định hưởng chế độ hưu trí</b>. <span class="cite">NĐ 343 Điều 5 khoản 4 điểm a</span></li>' +
-      '<li>Ghi thêm <b>quê quán</b> (Hội đồng giám định y khoa yêu cầu).</li></ol>' +
+      '</ol>' +
       '<p class="hint">Tình trạng bệnh tật: ghi theo giấy ra viện hoặc tóm tắt bệnh án, có mã bệnh (ví dụ C67.9). Web tự đối chiếu mã với danh mục Thông tư 37 (58 bệnh) để xã biết bệnh có trong danh mục không; điều kiện cụ thể (giai đoạn, mức độ) do Hội đồng giám định y khoa kết luận.</p></div>' +
       `<div class="card" style="margin-bottom:14px"><h3>Hồ sơ đang tiếp nhận <span class="tag ${cho.length ? 'warn' : 'ok'}">${cho.length}</span></h3>${tbX}` +
       (cho.length ? '<div class="bdbar" style="margin:12px 0 0"><button class="btn" id="bhnCvNhap" title="Tải công văn, danh sách các hồ sơ đã chọn để xem trước, trình ký">Xem trước công văn (Word)</button><button class="btn primary" id="bhnGui">Gửi đề nghị lên tỉnh</button>' +
@@ -3722,7 +3722,7 @@ async function renderBhn(force){
   /* Bước 2: Tỉnh kiểm tra */
   const gui = L.filter(x => x.tt === BHN_TT_.gui);
   const xong = L.filter(x => x.tt === BHN_TT_.hd || x.tt === BHN_TT_.ko || x.tt === BHN_TT_.tra);
-  const rowT = x => `<tr><td>${adm ? sel('tinh') + esc(x.ma) + '">' : ''}</td><td>${nguoi(x)}</td><td>${bhnBenh_(x)}${x.que ? `<div class="hint">Quê quán: ${esc(x.que)}</div>` : ''}</td>` +
+  const rowT = x => `<tr><td>${adm ? sel('tinh') + esc(x.ma) + '">' : ''}</td><td>${nguoi(x)}</td><td>${bhnBenh_(x)}</td>` +
     `<td>${giay(x)}${x.gcXa ? `<div class="hint">Xã: ${esc(x.gcXa)}</div>` : ''}${x.gcTinh ? `<div class="hint">Tỉnh: ${esc(x.gcTinh)}</div>` : ''}</td>` +
     `<td class="nw hint">${esc(x.guiLuc)}${hanTag_(x.guiLuc, 3)}${String(x.dotXa || '').indexOf('GX') === 0 ? `<div class="hint" style="white-space:normal">${esc(x.guiBoi)}</div>` : ''}</td><td>${adm ? `<button class="btn sm" data-bhna="sua" data-ma="${esc(x.ma)}">Sửa</button> <button class="btn sm" data-bhnm01="${esc(x.ma)}">Đơn 01</button> <button class="btn sm" data-bhna="kt" data-ma="${esc(x.ma)}">Ghi kiểm tra</button> ` +
       `<button class="btn sm" data-bhna="tra" data-ma="${esc(x.ma)}">Trả xã bổ sung</button> <button class="btn sm danger" data-bhna="ko" data-ma="${esc(x.ma)}">Không đủ ĐK</button>` : bhnTag_(x.tt)}</td></tr>`;
@@ -3759,7 +3759,7 @@ function openBhn(x, row, tinh){
   $('bhCvSo').value = cvm ? cvm[1] : ''; $('bhCvNgay').value = cvm && cvm[2] ? cvm[2] : ''; $('bhTnhan').value = x ? String(x.guiLuc || '').slice(0, 10) : today_();
   $('bhTitle').textContent = x ? 'Sửa hồ sơ đề nghị giám định ' + x.ma : giay ? 'Nhập hồ sơ xã gửi bằng giấy' : 'Tiếp nhận hồ sơ đề nghị giám định bệnh hiểm nghèo';
   const tn = (x && x.tn) || {};
-  $('bhQue').value = x ? x.que || '' : ''; $('bhBenh').value = x ? x.benh || '' : ''; $('bhNgay').value = x ? x.ngayNhan || '' : giay ? '' : today_();
+  $('bhBenh').value = x ? x.benh || '' : ''; $('bhNgay').value = x ? x.ngayNhan || '' : giay ? '' : today_();
   $('bhDon').checked = !!(x && x.don); $('bhTom').checked = !!(x && x.tom); $('bhQd').checked = !!(x && x.qd); $('bhGc').value = x ? x.gcXa || '' : '';
   [['bhTnTen', 'ten'], ['bhTnGt', 'gt'], ['bhTnNs', 'ns'], ['bhTnCc', 'cccd'], ['bhTnTru', 'tru'], ['bhTnDt', 'dt'], ['bhTnQh', 'qh']].forEach(([id, k]) => $(id).value = tn[k] || '');
   $('bhTnBox').open = !!tn.ten;
@@ -3805,7 +3805,7 @@ $('btnBhOk').onclick = async () => {
   const maBenh = bhnKhop_(benh).filter(k => k.b).map(k => k.b.stt).filter((v, i, a) => a.indexOf(v) === i).join(', ');
   $('btnBhOk').disabled = true;
   try{
-    const ma = await api('bhnLuu', S.token, { ma: x ? x.ma : '', id: x ? x.id : r[ci('ID')], que: $('bhQue').value.trim(), benh, maBenh, tn,
+    const ma = await api('bhnLuu', S.token, { ma: x ? x.ma : '', id: x ? x.id : r[ci('ID')], que: x ? x.que || '' : '', benh, maBenh, tn,
       don: $('bhDon').checked, tom: $('bhTom').checked, qd: $('bhQd').checked, ngayNhan: ngay || '', gcXa: $('bhGc').value.trim(),
       tinhNhap: giay, cvSo: giay ? $('bhCvSo').value.trim() : '', cvNgay: giay ? cvNgay : '', tinhNhan: giay ? tNhan : '' });
     closeM('mBhn'); toast(giay ? (x ? 'Đã lưu hồ sơ ' : 'Đã nhập hồ sơ ') + ma + ', đang chờ tỉnh kiểm tra.' + ($('bhDon').checked && $('bhTom').checked && $('bhQd').checked ? '' : ' Còn thiếu giấy tờ, chưa lập đợt đề nghị được.')
@@ -3901,7 +3901,7 @@ function bhnM01Dl_(x){
     '<p><b>1. Thông tin về sĩ quan Quân đội nghỉ hưu và tình trạng bệnh tật</b></p>' +
     `<p>Họ và tên: ${bhnDot_(p['Họ và tên'], 50)} ${gt}</p><p>Ngày tháng năm sinh: ${bhnDot_(p['Ngày sinh'], 50)}</p>` +
     `<p>Số CCCD hoặc số căn cước hoặc số định danh cá nhân: ${bhnDot_(p['Số định danh cá nhân'], 30)}</p>` +
-    `<p>Nơi thường trú: ${bhnDot_(bhnTru_(p), 80)}</p>` + (x && x.que ? `<p>Quê quán: <b>${esc(x.que)}</b></p>` : '') +
+    `<p>Nơi thường trú: ${bhnDot_(bhnTru_(p), 80)}</p>` +
     `<p>Số điện thoại: ${bhnDot_(p['Số điện thoại'], 40)}</p><p>Cấp bậc, chức vụ khi nghỉ hưu: ${bhnDot_(bhnCvu_(p), 50)}</p>` +
     `<p>Đơn vị khi nghỉ hưu: ${bhnDot_(p['Đơn vị trước khi nghỉ hưu'], 60)}</p>` +
     `<p>Hưởng chế độ hưu trí từ ngày ${p['Ngày nghỉ hưu'] ? `<b>${esc(p['Ngày nghỉ hưu'])}</b>` : '...... tháng ...... năm ......'}</p>` +
@@ -3920,50 +3920,62 @@ function bhnM01Dl_(x){
     '<p style="font-size:10pt">______________<br><sup>1</sup> Giấy tờ quy định tại điểm a khoản 4 Điều 5 Nghị định này.</p>';
   dlHtml('Mau 01 don de nghi giam dinh BHN' + (x ? ' ' + fname_(x.ten) : ' (trong)'), body, 'doc', false);
 }
+/* v3.5.2: thể thức công văn theo mẫu CV đề nghị.docx của Phòng Chính trị: chữ 14, đầu văn bản 13, trích yếu 12, nơi nhận 11, kẻ dưới quốc hiệu */
+const BHN_KY_ = 'Thượng tá Trần Đức Minh'; /* người ký mẫu CV Phòng Chính trị; đổi ở đây khi thay người ký */
+const bhnLine_ = w => `<table align="center" style="width:${w}pt;margin:0 auto;border-collapse:collapse"><tr><td style="border:0;border-top:.75pt solid #000;padding:0;font-size:2pt;line-height:2pt">&nbsp;</td></tr></table>`;
+function bhnCvHead_(cq1, cq2, so, ty, noiNgay){
+  const th = (t, b) => `<p style="margin:0;text-align:center;font-size:13pt;line-height:1.1">${b ? '<b>' + t + '</b>' : t}</p>`;
+  const thang = pad2(new Date().getMonth() + 1), nam = new Date().getFullYear();
+  return '<table class="nb" style="width:100%"><tr><td style="width:6.3cm;vertical-align:top;padding:0">' + th(esc(cq1)) + th(esc(cq2), true) +
+    th('Số: &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; ' + esc(so)) + `<p style="margin:2pt 0 0;text-align:center;font-size:12pt;line-height:1.1">${esc(ty)}</p></td>` +
+    '<td style="width:10cm;vertical-align:top;padding:0">' + th('CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM', true) + th('Độc lập - Tự do - Hạnh phúc', true) + bhnLine_(165) +
+    `<p style="margin:6pt 0 0;text-align:center;font-size:13pt"><i>${esc(noiNgay)}, ngày &nbsp; &nbsp; &nbsp; tháng ${thang} năm ${nam}</i></p></td></tr></table>`;
+}
+const bhnP_ = t => `<p style="margin:0 0 6pt;text-indent:1.2cm;text-align:justify;font-size:14pt;line-height:1.15">${t}</p>`;
+function bhnCvKy_(noi, ky){
+  return '<p style="margin:0">&nbsp;</p><table class="nb" style="width:100%"><tr><td style="width:6.3cm;vertical-align:top;padding:0">' +
+    '<p style="margin:0;font-size:12pt"><b><i>Nơi nhận:</i></b></p>' + noi.map(t => `<p style="margin:0;font-size:11pt">- ${esc(t)}</p>`).join('') + '</td>' +
+    '<td style="width:10cm;vertical-align:top;padding:0">' + ky.map(t => `<p style="margin:0;text-align:center;font-size:14pt">${t}</p>`).join('') + '</td></tr></table>';
+}
+const bhnDsTieuDe_ = L => '<br clear="all" style="page-break-before:always">' + L.map(t => `<p style="margin:0;text-align:center;font-size:14pt">${t}</p>`).join('') + '<p style="margin:0">&nbsp;</p>';
 function bhnDsXa_(R){
-  return '<table><thead><tr><th style="width:5%">STT</th><th style="width:25%">Họ và tên, ngày sinh, quê quán, nơi thường trú</th><th style="width:22%">Cấp bậc, chức vụ, đơn vị khi nghỉ hưu</th>' +
+  return '<table class="ds"><thead><tr><th style="width:5%">STT</th><th style="width:25%">Họ và tên, ngày sinh, nơi thường trú</th><th style="width:22%">Cấp bậc, chức vụ, đơn vị khi nghỉ hưu</th>' +
     '<th style="width:26%">Tình trạng bệnh tật (theo giấy ra viện, tóm tắt bệnh án)</th><th style="width:14%">Giấy tờ kèm theo</th><th>Ghi chú</th></tr></thead><tbody>' +
     R.map((x, i) => { const p = x.p || {};
-      return `<tr><td class="c">${i + 1}</td><td><b>${esc(x.ten)}</b><br>Sinh ngày: ${esc(p['Ngày sinh'] || '')}${x.que ? '<br>Quê quán: ' + esc(x.que) : ''}<br>Thường trú: ${esc(bhnTru_(p))}</td>` +
+      return `<tr><td class="c">${i + 1}</td><td><b>${esc(x.ten)}</b><br>Sinh ngày: ${esc(p['Ngày sinh'] || '')}<br>Thường trú: ${esc(bhnTru_(p))}</td>` +
         `<td>${esc(bhnCvu_(p))}<br>${esc(p['Đơn vị trước khi nghỉ hưu'] || '')}<br>Nghỉ hưu: ${esc(p['Ngày nghỉ hưu'] || '')}</td><td>${esc(x.benh)}</td><td>${esc(bhnGiay_(x).join('; '))}</td><td>${esc(x.gcXa || '')}</td></tr>`; }).join('') + '</tbody></table>';
 }
 function bhnCvXaDl_(R, dot){
   if (!R.length) return toast('Không có hồ sơ.');
   const xa = R[0].tenXa, n = R.length, nam = new Date().getFullYear();
   if (R.some(x => x.maXa !== R[0].maXa)) return toast('Các hồ sơ đã chọn thuộc nhiều xã. Mỗi công văn chỉ gồm hồ sơ của 1 xã.');
-  const body = `<table class="nb"><tr><td class="ct" style="width:42%">ỦY BAN NHÂN DÂN<br><b>${esc(String(xa).toUpperCase())}</b><br>Số: ........./UBND-.......<br>` +
-    '<span style="font-size:11pt">V/v đề nghị giám định bệnh hiểm nghèo đối với cán bộ Quân đội nghỉ hưu</span></td>' +
-    `<td class="ct"><b>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</b><br><b><u>Độc lập - Tự do - Hạnh phúc</u></b><br><i>${esc(xa)}, ngày ...... tháng ...... năm ${nam}</i></td></tr></table>` +
-    '<p class="ct" style="margin:14pt 0">Kính gửi: Bộ Chỉ huy Quân sự tỉnh Khánh Hòa.</p><div style="text-align:justify;text-indent:1cm;line-height:1.5">' +
-    `<p>${esc(CC_343_)}</p>` +
-    `<p>Căn cứ đơn đề nghị và hồ sơ kèm theo của các đối tượng, Ủy ban nhân dân ${esc(xa)} đã tiếp nhận, kiểm tra, tổng hợp ${pad2(n)} hồ sơ cán bộ Quân đội nghỉ hưu đề nghị giám định y khoa để hưởng chế độ hỗ trợ mắc bệnh hiểm nghèo (có danh sách kèm theo). ` +
-    'Hồ sơ của mỗi trường hợp gồm: Đơn đề nghị theo Mẫu số 01, Tóm tắt hồ sơ bệnh án và bản sao quyết định hưởng chế độ hưu trí.</p>' +
-    `<p>Ủy ban nhân dân ${esc(xa)} đề nghị Bộ Chỉ huy Quân sự tỉnh xem xét, kiểm tra hồ sơ, cấp Giấy giới thiệu khám giám định y khoa cho các đối tượng theo quy định./.</p></div>` +
-    `<table class="nb" style="margin-top:12pt"><tr><td style="width:50%;font-size:11pt"><b><i>Nơi nhận:</i></b><br>- Như trên;<br>- Ban CHQS ${esc(xa)};<br>- Lưu: VT.</td>` +
-    '<td class="ct"><b>TM. ỦY BAN NHÂN DÂN</b><br><b>CHỦ TỊCH</b><br><i>(Ký, ghi rõ họ tên, đóng dấu)</i><br><br><br><br></td></tr></table>' +
-    '<br style="page-break-before:always" clear="all">' +
-    `<p class="ct" style="page-break-before:always"><b>DANH SÁCH</b><br><b>Cán bộ Quân đội nghỉ hưu đề nghị giám định bệnh hiểm nghèo</b><br><i>(Kèm theo Công văn số ......../UBND-...... ngày ....../....../${nam} của Ủy ban nhân dân ${esc(xa)})</i></p>` +
-    bhnDsXa_(R) + `<p><i>Danh sách có ${pad2(n)} người.</i></p>`;
+  const body = bhnCvHead_('ỦY BAN NHÂN DÂN', String(xa).toUpperCase(), '/UBND', 'V/v đề nghị giám định bệnh hiểm nghèo đối với cán bộ Quân đội nghỉ hưu', xa) +
+    '<p style="margin:14pt 0 10pt;text-align:center;font-size:14pt">Kính gửi: Bộ Chỉ huy Quân sự tỉnh Khánh Hòa.</p>' +
+    bhnP_(esc(CC_343_)) +
+    bhnP_(`Căn cứ đơn đề nghị và hồ sơ kèm theo của các đối tượng, Ủy ban nhân dân ${esc(xa)} đã tiếp nhận, kiểm tra, tổng hợp ${pad2(n)} hồ sơ cán bộ Quân đội nghỉ hưu đề nghị giám định y khoa để hưởng chế độ hỗ trợ mắc bệnh hiểm nghèo (có danh sách kèm theo). ` +
+      'Hồ sơ của mỗi trường hợp gồm: Đơn đề nghị theo Mẫu số 01, Tóm tắt hồ sơ bệnh án và bản sao quyết định hưởng chế độ hưu trí.') +
+    bhnP_(`Ủy ban nhân dân ${esc(xa)} đề nghị Bộ Chỉ huy Quân sự tỉnh xem xét, kiểm tra hồ sơ, cấp Giấy giới thiệu khám giám định y khoa cho các đối tượng theo quy định./.`) +
+    bhnCvKy_(['Như trên;', 'Ban CHQS ' + xa + ';', 'Lưu: VT.'], ['<b>TM. ỦY BAN NHÂN DÂN</b>', '<b>CHỦ TỊCH</b>', '<i style="font-size:12pt">(Ký, ghi rõ họ tên, đóng dấu)</i>']) +
+    bhnDsTieuDe_(['<b>DANH SÁCH</b>', '<b>Cán bộ Quân đội nghỉ hưu đề nghị giám định bệnh hiểm nghèo</b>',
+      `<i>(Kèm theo Công văn số &nbsp; &nbsp; &nbsp; /UBND ngày &nbsp; &nbsp; /&nbsp; &nbsp; /${nam} của Ủy ban nhân dân ${esc(xa)})</i>`]) +
+    bhnDsXa_(R) + `<p style="font-size:12pt"><i>Danh sách có ${pad2(n)} người.</i></p>`;
   dlHtml('CV xa de nghi giam dinh BHN ' + fname_(xa) + (dot ? ' ' + dot : ' (xem truoc)'), body, 'doc', false);
 }
 function bhnCvTinhDl_(R, dot){
   if (!R.length) return toast('Không có hồ sơ.');
   const n = R.length, nam = new Date().getFullYear();
-  const body = '<table class="nb"><tr><td class="ct" style="width:42%">BỘ CHQS TỈNH KHÁNH HÒA<br><b>PHÒNG CHÍNH TRỊ</b><br>Số: ............/CT-CS<br>' +
-    '<span style="font-size:11pt">V/v đề nghị thẩm định hồ sơ giám định bệnh hiểm nghèo đối với cán bộ Quân đội nghỉ hưu</span></td>' +
-    `<td class="ct"><b>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</b><br><b><u>Độc lập - Tự do - Hạnh phúc</u></b><br><i>Khánh Hòa, ngày ...... tháng ...... năm ${nam}</i></td></tr></table>` +
-    '<p class="ct" style="margin:14pt 0">Kính gửi: Phòng Hậu cần - Kỹ thuật.</p><div style="text-align:justify;text-indent:1cm;line-height:1.5">' +
-    `<p>${esc(CC_343_)}</p>` +
-    `<p>Căn cứ hồ sơ đề nghị của các đối tượng, Phòng Chính trị đã tiếp nhận, tổng hợp ${pad2(n)} hồ sơ cán bộ Quân đội nghỉ hưu đề nghị giám định để hưởng chế độ hỗ trợ mắc bệnh hiểm nghèo (Có danh sách kèm theo).</p>` +
-    '<p>Để việc giải quyết chế độ bảo đảm kịp thời, đúng đối tượng, đúng quy định, Phòng Chính trị đề nghị Phòng Hậu cần - Kỹ thuật thẩm định hồ sơ, tham mưu Hội đồng giám định y khoa Quân khu tổ chức giám định y khoa theo quy định./.</p></div>' +
-    '<table class="nb" style="margin-top:12pt"><tr><td style="width:50%;font-size:11pt"><b><i>Nơi nhận:</i></b><br>- Như trên;<br>- Chủ nhiệm Chính trị (b/c);<br>- Lưu: VT, CS. H03.</td>' +
-    '<td class="ct"><b>KT. CHỦ NHIỆM</b><br><b>PHÓ CHỦ NHIỆM</b><br><br><br><br><br></td></tr></table>' +
-    '<br style="page-break-before:always" clear="all">' +
-    `<p class="ct" style="page-break-before:always"><b>DANH SÁCH</b><br><b>Đề nghị giám định bệnh hiểm nghèo cho cán bộ nghỉ hưu trên địa bàn</b><br><i>(Kèm theo Công văn số ......../CT-CS ngày ....../....../${nam})</i></p>` +
-    '<table><thead><tr><th style="width:6%">STT</th><th style="width:30%">Họ tên<br>Ngày tháng năm sinh<br>Trú quán (Địa chỉ mới)</th><th style="width:26%">Cấp bậc, chức vụ, Đơn vị<br>(Trước khi nghỉ hưu)</th>' +
+  const body = bhnCvHead_('BỘ CHQS TỈNH KHÁNH HÒA', 'PHÒNG CHÍNH TRỊ', '/CT-CS', 'V/v đề nghị thẩm định hồ sơ giám định bệnh hiểm nghèo đối với cán bộ Quân đội nghỉ hưu', 'Khánh Hòa') +
+    '<p style="margin:14pt 0 10pt;text-align:center;font-size:14pt">Kính gửi: Phòng Hậu cần - Kỹ thuật.</p>' +
+    bhnP_(esc(CC_343_)) +
+    bhnP_(`Căn cứ hồ sơ đề nghị của các đối tượng, Phòng Chính trị đã tiếp nhận, tổng hợp ${pad2(n)} hồ sơ cán bộ Quân đội nghỉ hưu đề nghị giám định để hưởng chế độ hỗ trợ mắc bệnh hiểm nghèo (Có danh sách kèm theo).`) +
+    bhnP_('Để việc giải quyết chế độ bảo đảm kịp thời, đúng đối tượng, đúng quy định, Phòng Chính trị đề nghị Phòng Hậu cần - Kỹ thuật thẩm định hồ sơ, tham mưu Hội đồng giám định y khoa Quân khu tổ chức giám định y khoa theo quy định./.') +
+    bhnCvKy_(['Như trên;', 'Chủ nhiệm Chính trị (b/c);', 'Lưu: VT, CS. H03.'], ['<b>KT. CHỦ NHIỆM</b>', '<b>PHÓ CHỦ NHIỆM</b>', '&nbsp;', '&nbsp;', '&nbsp;', '&nbsp;', '<b>' + esc(BHN_KY_) + '</b>']) +
+    bhnDsTieuDe_(['<b>DANH SÁCH</b>', '<b>Đề nghị giám định bệnh hiểm nghèo cho cán bộ nghỉ hưu trên địa bàn</b>',
+      `<i>(Kèm theo Công văn số &nbsp; &nbsp; &nbsp; /CT-CS ngày &nbsp; &nbsp; /&nbsp; &nbsp; /${nam} của Phòng Chính trị)</i>`]) +
+    '<table class="ds"><thead><tr><th style="width:6%">STT</th><th style="width:30%">Họ tên<br>Ngày tháng năm sinh<br>Trú quán (Địa chỉ mới)</th><th style="width:26%">Cấp bậc, chức vụ, Đơn vị<br>(Trước khi nghỉ hưu)</th>' +
     '<th style="width:26%">Tình trạng bệnh tật<br>(Theo giấy ra viện/Tóm tắt bệnh án)</th><th>Ghi chú</th></tr></thead><tbody>' +
-    R.map((x, i) => { const p = x.p || {};
-      return `<tr><td class="c">${i + 1}</td><td><b>${esc(x.ten)}</b><br>${esc(p['Ngày sinh'] || '')}<br>Trú quán: ${esc([p['Thường trú - Xã/Phường'] || x.tenXa, 'tỉnh Khánh Hòa'].join(', '))}${x.que ? '<br>Quê quán: ' + esc(x.que) : ''}</td>` +
+    R.map((x, i) => { const p = x.p || {}, tru = [p['Thường trú - Thôn/Tổ'], p['Thường trú - Xã/Phường'] || x.tenXa, 'tỉnh Khánh Hòa'].filter(Boolean).join(', ');
+      return `<tr><td class="c">${i + 1}</td><td><b>${esc(x.ten)}</b><br>${esc(p['Ngày sinh'] || '')}<br>Trú quán: ${esc(tru)}</td>` +
         `<td>${esc(bhnCvu_(p))}<br>${esc(p['Đơn vị trước khi nghỉ hưu'] || '')}</td><td>${esc(x.benh)}</td><td>${esc(x.gcTinh || '')}</td></tr>`; }).join('') + '</tbody></table>';
   dlHtml('CV Phong Chinh tri de nghi tham dinh BHN ' + dot, body, 'doc', false);
 }
