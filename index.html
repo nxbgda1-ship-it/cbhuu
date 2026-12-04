@@ -82,15 +82,32 @@
   .tag.red{background:#fdecea;color:var(--red)}
   .tag.ok{background:#e7f6ec;color:var(--green)}
   .tag.bhn{background:#efe7fb;color:#5b2a9a}
-  /* v3.5.4: bộ lọc từng cột kiểu Excel */
-  .cfb{border:0;background:none;cursor:pointer;color:#9aa3ad;padding:0 3px;font-size:11px;line-height:1;vertical-align:middle}
-  .cfb:hover{color:var(--navy)} .cfb.on{color:#fff;background:var(--brand,#a3201b);border-radius:4px}
-  #cfPop{position:fixed;z-index:9999;background:#fff;border:1px solid #cfd6dd;border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.2);width:300px;padding:10px;font-size:13px}
-  #cfPop .cfl{max-height:260px;overflow:auto;border:1px solid #e6e9ec;border-radius:6px;padding:4px;margin:6px 0}
-  #cfPop .cfl label{display:flex;gap:6px;align-items:flex-start;padding:2px 4px;cursor:pointer;margin:0;font-weight:400;text-transform:none;letter-spacing:0}
-  #cfPop .cfl label small{margin-left:auto;color:#8a939c}
-  #cfPop .cfs{display:flex;gap:6px;margin:6px 0} #cfPop .cfs button{flex:1}
-  #cfPop select,#cfPop input[type=text]{width:100%;box-sizing:border-box}
+  /* v3.5.4: bộ lọc từng cột kiểu Excel (v3.5.5: làm lại giao diện, không ăn CSS chung của input/label) */
+  .cfb{border:0;background:none;cursor:pointer;color:#a7afb8;padding:1px 4px;margin-left:2px;font-size:10px;line-height:1;vertical-align:middle;border-radius:4px;width:auto}
+  .cfb:hover{color:var(--navy);background:#eef1f4} .cfb.on{color:#fff;background:var(--brand,#a3201b)}
+  #cfPop{position:fixed;z-index:9999;background:#fff;border:1px solid #e2ddd6;border-radius:12px;box-shadow:0 12px 36px rgba(30,20,10,.22);width:330px;padding:0;font-size:13px;overflow:hidden}
+  #cfPop .cfh{padding:12px 12px 8px;border-bottom:1px solid #f0ece6;background:#faf8f5}
+  #cfPop .cfh small{display:block;color:var(--muted);font-size:11px;margin:0 0 4px;text-transform:uppercase;letter-spacing:.4px;font-weight:600}
+  #cfPop select{width:100%;padding:6px 8px;font-weight:600}
+  #cfPop .cfs{display:flex;gap:0;margin:8px 0 0;border:1px solid #e2ddd6;border-radius:8px;overflow:hidden}
+  #cfPop .cfs button{flex:1;border:0!important;border-radius:0!important;background:#fff;padding:6px 8px;justify-content:center;font-size:12.5px}
+  #cfPop .cfs button+button{border-left:1px solid #e2ddd6!important}
+  #cfPop .cfs button.primary{background:var(--brand,#a3201b);color:#fff}
+  #cfPop .cfs0{display:block;margin:6px 0 0;font-size:12px;color:var(--brand,#a3201b);cursor:pointer;background:none;border:0;padding:0;width:auto}
+  #cfPop .cfb2{padding:10px 12px 0}
+  #cfPop input[type=text]{width:100%;box-sizing:border-box;padding:7px 10px 7px 30px;border-radius:8px;
+    background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23999' stroke-width='2.5'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") no-repeat 10px center}
+  #cfPop .cfl{max-height:280px;overflow:auto;border:1px solid #ece8e2;border-radius:8px;padding:4px 0;margin:8px 0 0}
+  #cfPop .cfl label{display:flex;gap:8px;align-items:flex-start;padding:5px 10px;cursor:pointer;margin:0;font-size:13px;font-weight:400;color:var(--ink);text-align:left;text-transform:none;letter-spacing:0;line-height:1.35}
+  #cfPop .cfl label:hover{background:#f7f3ee}
+  #cfPop .cfl label.all{border-bottom:1px solid #f0ece6;margin-bottom:2px;font-weight:600}
+  #cfPop .cfl input[type=checkbox]{width:15px;height:15px;flex:0 0 15px;margin:2px 0 0;padding:0;accent-color:var(--brand,#a3201b)}
+  #cfPop .cfl label span{flex:1;min-width:0;overflow-wrap:anywhere}
+  #cfPop .cfl label small{flex:0 0 auto;color:#8a939c;font-size:11px;background:#f2efea;border-radius:9px;padding:0 7px;margin-top:1px}
+  #cfPop .cfl .empty{color:var(--muted);padding:8px 10px}
+  #cfPop .cff{display:flex;gap:6px;justify-content:flex-end;align-items:center;padding:10px 12px;margin-top:10px;border-top:1px solid #f0ece6;background:#faf8f5}
+  #cfPop .cff .sp{flex:1}
+  #cfPop .cff button{padding:6px 12px}
   .cfchip{display:inline-flex;align-items:center;gap:4px;margin:2px 4px 2px 0}
   .cfchip a{cursor:pointer;font-weight:700;color:var(--red);text-decoration:none}
   .pager{display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:10px;color:var(--muted);font-size:13px}
@@ -1001,7 +1018,7 @@
 
 <script>
 /* ================= KẾT NỐI MÁY CHỦ ================= */
-const UI_VERSION = '3.5.4 (04/12/2026)'; // phải trùng CFG.VERSION trong Code.gs — lệch nghĩa là trình duyệt đang giữ trang cũ
+const UI_VERSION = '3.5.5 (04/12/2026)'; // phải trùng CFG.VERSION trong Code.gs — lệch nghĩa là trình duyệt đang giữ trang cũ
 const S = { token:null, boot:null, cols:[], rows:[], view:[], page:1, per:50, cur:null, accounts:[], hs:{}, pdf:{}, dup:{}, mail:[], ls:[] };
 const $ = id => document.getElementById(id);
 const ZALO = 'https:' + '/' + '/zalo.me/'; // Apps Script xóa chuỗi có 2 gạch chéo liền nhau, nên phải ghép
@@ -1350,13 +1367,13 @@ function cfOpen(k, anchor){
   if (S.cf && S.cf[k]) (S.viewBase || []).forEach(r => { const v = cfVal(r, k); if (!cnt.has(v)) cnt.set(v, 0); });
   S.cfVals = [...cnt.keys()].sort((a, b) => a === CF_TRONG ? 1 : b === CF_TRONG ? -1 : cfCmpV(k, a, b)); S.cfCnt = cnt;
   const sorted = S.cs && S.cs.k === k;
-  pop.innerHTML = `<select id="cfF" title="Chọn trường để lọc">${cfFields_().map(f => `<option value="${esc(f)}"${f === k ? ' selected' : ''}>${esc(f)}</option>`).join('')}</select>` +
-    `<div class="cfs"><button class="btn sm${sorted && S.cs.d > 0 ? ' primary' : ''}" data-cfs="1" title="A→Z, nhỏ→lớn, cũ→mới; Đối tượng 1→2k.2; Cấp bậc thấp→cao">↑ Tăng dần</button>` +
-    `<button class="btn sm${sorted && S.cs.d < 0 ? ' primary' : ''}" data-cfs="-1" title="Z→A, lớn→nhỏ, mới→cũ; Cấp bậc cao→thấp">↓ Giảm dần</button></div>` +
-    (sorted ? '<div class="cfs"><button class="btn sm" data-cfs="0">Bỏ sắp xếp (về thứ tự mặc định)</button></div>' : '') +
-    `<input type="text" id="cfQ" autocomplete="off" placeholder="Tìm trong ${esc(k)}...">` +
-    `<div class="cfl" id="cfL"></div>` +
-    `<div style="display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap"><button class="btn sm" data-cfx="1">Xóa lọc trường này</button><button class="btn sm" data-cfc="1">Đóng</button><button class="btn sm primary" data-cfo="1">Lọc</button></div>`;
+  pop.innerHTML = `<div class="cfh"><small>Lọc theo trường</small><select id="cfF" title="Chọn trường để lọc">${cfFields_().map(f => `<option value="${esc(f)}"${f === k ? ' selected' : ''}>${esc(f)}</option>`).join('')}</select>` +
+    `<div class="cfs"><button type="button" class="btn sm${sorted && S.cs.d > 0 ? ' primary' : ''}" data-cfs="1" title="A→Z, nhỏ→lớn, cũ→mới; Đối tượng 1→2k.2; Cấp bậc thấp→cao">↑ Tăng dần</button>` +
+    `<button type="button" class="btn sm${sorted && S.cs.d < 0 ? ' primary' : ''}" data-cfs="-1" title="Z→A, lớn→nhỏ, mới→cũ; Cấp bậc cao→thấp">↓ Giảm dần</button></div>` +
+    (sorted ? '<button type="button" class="cfs0" data-cfs="0">✕ Bỏ sắp xếp (về thứ tự mặc định)</button>' : '') + '</div>' +
+    `<div class="cfb2"><input type="text" id="cfQ" autocomplete="off" placeholder="Tìm trong ${esc(k)}...">` +
+    `<div class="cfl" id="cfL"></div></div>` +
+    `<div class="cff"><button type="button" class="btn sm" data-cfx="1" title="Bỏ lọc của trường này">Xóa lọc</button><span class="sp"></span><button type="button" class="btn sm" data-cfc="1">Đóng</button><button type="button" class="btn sm primary" data-cfo="1">Lọc</button></div>`;
   pop.classList.remove('hidden');
   cfDrawList_();
   const rc = anchor.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
@@ -1369,9 +1386,9 @@ function cfDrawList_(){
   const vis = S.cfVals.filter(v => !q || fold(v).includes(q)); S.cfVis = vis;
   const lim = 800, shown = vis.slice(0, lim);
   const on = v => q ? true : (!cur || cur.has(v));
-  $('cfL').innerHTML = (vis.length ? `<label><input type="checkbox" data-cfall="1"${shown.every(on) ? ' checked' : ''}> <b>${q ? '(Chọn tất cả kết quả tìm)' : '(Chọn tất cả)'}</b><small>${nf(vis.length)}</small></label>` : '<div class="hint">Không có giá trị phù hợp.</div>') +
-    shown.map(v => `<label><input type="checkbox" data-cfv="${esc(v)}"${on(v) ? ' checked' : ''}> <span>${esc(v)}</span><small>${nf(S.cfCnt.get(v) || 0)}</small></label>`).join('') +
-    (vis.length > lim ? `<div class="hint">Còn ${nf(vis.length - lim)} giá trị khác, gõ thêm vào ô tìm để thu hẹp.</div>` : '');
+  $('cfL').innerHTML = (vis.length ? `<label class="all"><input type="checkbox" data-cfall="1"${shown.every(on) ? ' checked' : ''}><span>${q ? 'Chọn tất cả kết quả tìm' : 'Chọn tất cả'}</span><small>${nf(vis.length)}</small></label>` : '<div class="empty">Không có giá trị phù hợp.</div>') +
+    shown.map(v => `<label><input type="checkbox" data-cfv="${esc(v)}"${on(v) ? ' checked' : ''}><span${v === CF_TRONG ? ' style="color:var(--muted);font-style:italic"' : ''}>${esc(v)}</span><small>${nf(S.cfCnt.get(v) || 0)}</small></label>`).join('') +
+    (vis.length > lim ? `<div class="empty">Còn ${nf(vis.length - lim)} giá trị khác, gõ thêm vào ô tìm để thu hẹp.</div>` : '');
 }
 function cfClose(){ $('cfPop').classList.add('hidden'); S.cfK = null; }
 function cfApply_(){
