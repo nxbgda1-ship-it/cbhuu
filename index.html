@@ -81,6 +81,18 @@
   .tag.warn{background:#fff4e0;color:var(--amber)}
   .tag.red{background:#fdecea;color:var(--red)}
   .tag.ok{background:#e7f6ec;color:var(--green)}
+  .tag.bhn{background:#efe7fb;color:#5b2a9a}
+  /* v3.5.4: bộ lọc từng cột kiểu Excel */
+  .cfb{border:0;background:none;cursor:pointer;color:#9aa3ad;padding:0 3px;font-size:11px;line-height:1;vertical-align:middle}
+  .cfb:hover{color:var(--navy)} .cfb.on{color:#fff;background:var(--brand,#a3201b);border-radius:4px}
+  #cfPop{position:fixed;z-index:9999;background:#fff;border:1px solid #cfd6dd;border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.2);width:300px;padding:10px;font-size:13px}
+  #cfPop .cfl{max-height:260px;overflow:auto;border:1px solid #e6e9ec;border-radius:6px;padding:4px;margin:6px 0}
+  #cfPop .cfl label{display:flex;gap:6px;align-items:flex-start;padding:2px 4px;cursor:pointer;margin:0;font-weight:400;text-transform:none;letter-spacing:0}
+  #cfPop .cfl label small{margin-left:auto;color:#8a939c}
+  #cfPop .cfs{display:flex;gap:6px;margin:6px 0} #cfPop .cfs button{flex:1}
+  #cfPop select,#cfPop input[type=text]{width:100%;box-sizing:border-box}
+  .cfchip{display:inline-flex;align-items:center;gap:4px;margin:2px 4px 2px 0}
+  .cfchip a{cursor:pointer;font-weight:700;color:var(--red);text-decoration:none}
   .pager{display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:10px;color:var(--muted);font-size:13px}
   .empty{padding:30px;text-align:center;color:var(--muted)}
   /* v2.6: bảng thống kê, bảng chi trả */
@@ -647,6 +659,7 @@
         <select id="fMiss" title="Lọc theo mức đầy đủ thông tin"><option value="">Thông tin: tất cả</option><option value="thieu">Thiếu thông tin bắt buộc</option><option value="du">Đủ thông tin bắt buộc</option><option value="sai">Có thông tin không hợp lệ</option><option value="trung">Cảnh báo trùng</option></select>
         <select id="fHs" title="Lọc theo hồ sơ scan"><option value="">Hồ sơ scan: tất cả</option><option value="co">Đã có hồ sơ scan</option><option value="chua">Chưa có hồ sơ scan</option></select>
         <label class="chk admin-only"><input type="checkbox" id="fDel"> Hiện cả đã xóa</label>
+        <button class="btn" id="btnCfAdd" title="Lọc, sắp xếp theo bất kỳ trường thông tin nào (như bộ lọc của Excel). Ở Bảng làm việc có thể bấm ▾ trên tiêu đề từng cột">⏷ Lọc theo trường</button>
         <button class="btn" id="btnReload">↻ Tải lại</button>
         <button class="btn primary" id="btnAdd">+ Thêm cán bộ</button>
       </div>
@@ -655,6 +668,7 @@
         <button class="btn sm primary" id="m07Doc">Tải Mẫu 07 (Word)</button><button class="btn sm" id="m07Xls">Excel</button><button class="btn sm" id="m07Print">In</button></div>
       <div id="m07" class="hidden"></div>
       <div id="activeF" class="warnbox hidden" style="margin:0 0 10px"></div>
+      <div id="cfPop" class="hidden"></div>
       <div id="listTbl">
       <div class="tbl-wrap"><table>
         <thead><tr id="thead"></tr></thead>
@@ -987,7 +1001,7 @@
 
 <script>
 /* ================= KẾT NỐI MÁY CHỦ ================= */
-const UI_VERSION = '3.5.3 (04/12/2026)'; // phải trùng CFG.VERSION trong Code.gs — lệch nghĩa là trình duyệt đang giữ trang cũ
+const UI_VERSION = '3.5.4 (04/12/2026)'; // phải trùng CFG.VERSION trong Code.gs — lệch nghĩa là trình duyệt đang giữ trang cũ
 const S = { token:null, boot:null, cols:[], rows:[], view:[], page:1, per:50, cur:null, accounts:[], hs:{}, pdf:{}, dup:{}, mail:[], ls:[] };
 const $ = id => document.getElementById(id);
 const ZALO = 'https:' + '/' + '/zalo.me/'; // Apps Script xóa chuỗi có 2 gạch chéo liền nhau, nên phải ghép
@@ -1218,7 +1232,7 @@ async function reload(){
   busy(true,'Đang tải danh sách...');
   try{
     const d = await api('listRecords', S.token, admin ? $('fXa').value : '', admin && $('fDel').checked);
-    S.cols = d.cols; S.rows = d.rows; S.hs = d.hs || {}; S.dup = d.dup || {}; S.page = 1;
+    S.cols = d.cols; S.rows = d.rows; S.hs = d.hs || {}; S.dup = d.dup || {}; S.bhnIdx = d.bhn || {}; S.page = 1; // v3.5.4: hồ sơ đề nghị giám định BHN
     applyFilter(); renderListKpi(); // v3.1
   }catch(err){ toast(err.message); }
   finally{ busy(false); }
@@ -1303,15 +1317,108 @@ function capBacRank(v){
   return w;
 }
 function tenKey(v){ const p = String(v ?? '').replace(/\s+/g,' ').trim().split(' '); return (p[p.length-1] + ' ' + p.slice(0,-1).join(' ')).toLowerCase(); }
+/* ================= v3.5.4: LỌC, SẮP XẾP TỪNG TRƯỜNG NHƯ EXCEL =================
+   S.cf = { 'Tên trường': Set(giá trị được giữ) }, S.cs = { k: 'Tên trường', d: 1 | -1 }.
+   Hộp lọc liệt kê giá trị của các dòng đang qua các bộ lọc khác (không tính bộ lọc của chính trường đó). */
+const CF_TRONG = '(Trống)';
+const cfVal = (r, k) => String(r[ci(k)] ?? '').trim() || CF_TRONG;
+const cfLab = k => (COLS_SHOW.find(c => c[0] === k) || [k, k])[1] === k ? k : (COLS_SHOW.find(c => c[0] === k)[1] + ' (' + k + ')');
+function cfKey_(k, v){
+  if (v === CF_TRONG || v === '') return [2, ''];
+  if (k === 'Đối tượng') return [0, dtRank(v)];
+  if (k === 'Cấp bậc trước khi nghỉ hưu') return [0, capBacRank(v)];
+  if (k === 'Họ và tên') return [1, tenKey(v)];
+  let m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(v); if (m) return [0, +m[3] * 10000 + +m[2] * 100 + +m[1]];
+  m = /^(\d{1,2})\/(\d{4})$/.exec(v); if (m) return [0, +m[2] * 10000 + +m[1] * 100];
+  if (/^\d{4}$/.test(v)) return [0, +v * 10000];
+  if (/^-?\d{1,3}(\.\d{3})+$/.test(v) || /^-?\d+([,]\d+)?$/.test(v) && v.length < 12) return [0, +v.replace(/\./g, '').replace(',', '.')];
+  return [1, fold(v)];
+}
+function cfCmpV(k, x, y){
+  const a = cfKey_(k, x), b = cfKey_(k, y);
+  if (a[0] !== b[0]) return a[0] - b[0];
+  return typeof a[1] === 'number' && typeof b[1] === 'number' ? a[1] - b[1] : String(a[1]).localeCompare(String(b[1]), 'vi');
+}
+const cfCmp = (k, ra, rb) => { const x = cfVal(ra, k), y = cfVal(rb, k); if (x === CF_TRONG || y === CF_TRONG) return (x === CF_TRONG) - (y === CF_TRONG); return cfCmpV(k, x, y); };
+const CF_BO = new Set(['ID', 'Mã xã', 'Cập nhật bởi']);
+function cfFields_(){ return S.cols.filter(k => !CF_BO.has(k) && (isAdm() || k !== 'Trạng thái')); }
+function cfOpen(k, anchor){
+  const pop = $('cfPop'); S.cfK = k; S.cfAnchor = anchor;
+  const base = (S.viewBase || S.view).filter(r => Object.keys(S.cf || {}).every(f => f === k || ci(f) < 0 || S.cf[f].has(cfVal(r, f))));
+  const cnt = new Map(); base.forEach(r => { const v = cfVal(r, k); cnt.set(v, (cnt.get(v) || 0) + 1); });
+  // giá trị đang bị lọc bỏ vẫn hiện (bỏ chọn) để chọn lại được
+  if (S.cf && S.cf[k]) (S.viewBase || []).forEach(r => { const v = cfVal(r, k); if (!cnt.has(v)) cnt.set(v, 0); });
+  S.cfVals = [...cnt.keys()].sort((a, b) => a === CF_TRONG ? 1 : b === CF_TRONG ? -1 : cfCmpV(k, a, b)); S.cfCnt = cnt;
+  const sorted = S.cs && S.cs.k === k;
+  pop.innerHTML = `<select id="cfF" title="Chọn trường để lọc">${cfFields_().map(f => `<option value="${esc(f)}"${f === k ? ' selected' : ''}>${esc(f)}</option>`).join('')}</select>` +
+    `<div class="cfs"><button class="btn sm${sorted && S.cs.d > 0 ? ' primary' : ''}" data-cfs="1" title="A→Z, nhỏ→lớn, cũ→mới; Đối tượng 1→2k.2; Cấp bậc thấp→cao">↑ Tăng dần</button>` +
+    `<button class="btn sm${sorted && S.cs.d < 0 ? ' primary' : ''}" data-cfs="-1" title="Z→A, lớn→nhỏ, mới→cũ; Cấp bậc cao→thấp">↓ Giảm dần</button></div>` +
+    (sorted ? '<div class="cfs"><button class="btn sm" data-cfs="0">Bỏ sắp xếp (về thứ tự mặc định)</button></div>' : '') +
+    `<input type="text" id="cfQ" autocomplete="off" placeholder="Tìm trong ${esc(k)}...">` +
+    `<div class="cfl" id="cfL"></div>` +
+    `<div style="display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap"><button class="btn sm" data-cfx="1">Xóa lọc trường này</button><button class="btn sm" data-cfc="1">Đóng</button><button class="btn sm primary" data-cfo="1">Lọc</button></div>`;
+  pop.classList.remove('hidden');
+  cfDrawList_();
+  const rc = anchor.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
+  pop.style.left = Math.max(8, Math.min(rc.left, innerWidth - w - 8)) + 'px';
+  pop.style.top = (rc.bottom + h + 8 > innerHeight ? Math.max(8, rc.top - h - 4) : rc.bottom + 4) + 'px';
+  setTimeout(() => $('cfQ') && $('cfQ').focus(), 30);
+}
+function cfDrawList_(){
+  const k = S.cfK, q = fold(($('cfQ') || {}).value || ''), cur = S.cf && S.cf[k];
+  const vis = S.cfVals.filter(v => !q || fold(v).includes(q)); S.cfVis = vis;
+  const lim = 800, shown = vis.slice(0, lim);
+  const on = v => q ? true : (!cur || cur.has(v));
+  $('cfL').innerHTML = (vis.length ? `<label><input type="checkbox" data-cfall="1"${shown.every(on) ? ' checked' : ''}> <b>${q ? '(Chọn tất cả kết quả tìm)' : '(Chọn tất cả)'}</b><small>${nf(vis.length)}</small></label>` : '<div class="hint">Không có giá trị phù hợp.</div>') +
+    shown.map(v => `<label><input type="checkbox" data-cfv="${esc(v)}"${on(v) ? ' checked' : ''}> <span>${esc(v)}</span><small>${nf(S.cfCnt.get(v) || 0)}</small></label>`).join('') +
+    (vis.length > lim ? `<div class="hint">Còn ${nf(vis.length - lim)} giá trị khác, gõ thêm vào ô tìm để thu hẹp.</div>` : '');
+}
+function cfClose(){ $('cfPop').classList.add('hidden'); S.cfK = null; }
+function cfApply_(){
+  const k = S.cfK, q = fold($('cfQ').value || ''), box = [...$('cfL').querySelectorAll('[data-cfv]')];
+  const chk = new Set(box.filter(i => i.checked).map(i => i.dataset.cfv));
+  let keep;
+  if (q) keep = chk; // như Excel: lọc theo kết quả tìm
+  else { keep = new Set(S.cfVals.filter(v => chk.has(v) || S.cfVals.indexOf(v) >= box.length && (!S.cf[k] || S.cf[k].has(v)))); }
+  if (!keep.size){ toast('Chọn ít nhất 1 giá trị.'); return; }
+  S.cf = S.cf || {};
+  if (!q && keep.size === S.cfVals.length) delete S.cf[k]; else S.cf[k] = keep;
+  cfClose(); S.page = 1; applyFilter();
+}
+$('cfPop').addEventListener('input', e => { if (e.target.id === 'cfQ') cfDrawList_(); });
+$('cfPop').addEventListener('change', e => {
+  if (e.target.id === 'cfF') return cfOpen(e.target.value, S.cfAnchor);
+  if (e.target.dataset.cfall) $('cfL').querySelectorAll('[data-cfv]').forEach(i => i.checked = e.target.checked);
+});
+$('cfPop').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); cfApply_(); } if (e.key === 'Escape') cfClose(); });
+$('cfPop').addEventListener('click', e => {
+  const t = e.target.closest('button'); if (!t) return;
+  if (t.dataset.cfs !== undefined){ const d = +t.dataset.cfs; S.cs = d ? { k: S.cfK, d } : null; cfClose(); S.page = 1; applyFilter(); return; }
+  if (t.dataset.cfx){ if (S.cf) delete S.cf[S.cfK]; cfClose(); S.page = 1; applyFilter(); return; }
+  if (t.dataset.cfc) return cfClose();
+  if (t.dataset.cfo) return cfApply_();
+});
+document.addEventListener('mousedown', e => { if (S.cfK && !e.target.closest('#cfPop') && !e.target.closest('[data-cf]') && e.target.id !== 'btnCfAdd') cfClose(); });
+$('thead').addEventListener('click', e => { const b = e.target.closest('[data-cf]'); if (!b) return; e.stopPropagation(); S.cfK === b.dataset.cf ? cfClose() : cfOpen(b.dataset.cf, b); });
+$('btnCfAdd').onclick = e => { if (S.cfK) return cfClose(); const f = cfFields_(); cfOpen(f.includes('Đối tượng') ? 'Đối tượng' : f[0], e.currentTarget); };
+$('activeF').addEventListener('click', e => {
+  const a = e.target.closest('[data-cfdel]'); if (!a) return;
+  if (a.dataset.cfdel === '__sort') S.cs = null; else if (S.cf) delete S.cf[a.dataset.cfdel];
+  S.page = 1; applyFilter();
+});
 function applyFilter(){
   const q = fold($('fQ').value), words = q.split(/[^a-z0-9]+/).filter(Boolean), g = $('fG').value, hsF = $('fHs').value, mF = $('fMiss').value;
   const gi = ci('Nhóm quân hàm'), order = S.boot.groups, ii = ci('ID');
   S.view = S.rows.filter(r => (!g || r[gi]===g) && (!words.length || rowMatch(r, words)) &&
     (!hsF || (hsF==='co') === !!S.hs[r[ii]]) &&
     (!mF || (mF==='trung' ? !!S.dup[r[ii]] : mF==='sai' ? invalidList(r).length > 0 : (mF==='thieu') === (missingCount(r) > 0))));
+  S.viewBase = S.view; // v3.5.4: trước bộ lọc từng cột (để hộp lọc liệt kê giá trị như Excel)
+  const cfk = Object.keys(S.cf || {}).filter(k => ci(k) >= 0);
+  if (cfk.length) S.view = S.view.filter(r => cfk.every(k => S.cf[k].has(cfVal(r, k))));
   const hit = r => q && rowKey(r).name.includes(q) ? 0 : 1; // khớp nguyên cụm trong họ tên → lên đầu
   const iDt = ci('Đối tượng'), iCb = ci('Cấp bậc trước khi nghỉ hưu'), iTen = ci('Họ và tên'); // v3.5.3: trong xã: Đối tượng → Cấp bậc → Họ tên
-  S.view.sort((a,b)=> hit(a)-hit(b) || (+a[ci('Mã xã')]||0)-(+b[ci('Mã xã')]||0) || order.indexOf(a[gi])-order.indexOf(b[gi]) ||
+  const cs = S.cs && ci(S.cs.k) >= 0 ? S.cs : null; // v3.5.4: sắp theo 1 cột do người dùng chọn
+  S.view.sort((a,b)=> (cs ? cfCmp(cs.k, a, b) * cs.d : 0) || hit(a)-hit(b) || (+a[ci('Mã xã')]||0)-(+b[ci('Mã xã')]||0) || order.indexOf(a[gi])-order.indexOf(b[gi]) ||
     dtRank(a[iDt])-dtRank(b[iDt]) || capBacRank(b[iCb])-capBacRank(a[iCb]) || tenKey(a[iTen]).localeCompare(tenKey(b[iTen]), 'vi'));
   renderActiveFilters();
   renderStats(); renderTable(); renderM07(); // v3.3
@@ -1329,7 +1436,7 @@ $('fXa').addEventListener('change', reload);
 document.addEventListener('click', e => {
   if (e.target.id !== 'btnClearF') return;
   const xa = $('fXa').value;
-  ['fG','fMiss','fHs'].forEach(id => $(id).value=''); $('fQ').value=''; S.page=1;
+  ['fG','fMiss','fHs'].forEach(id => $(id).value=''); $('fQ').value=''; S.page=1; S.cf = {}; S.cs = null; // v3.5.4
   if (xa && S.boot.user.role==='ADMIN'){ $('fXa').value=''; reload(); } else applyFilter();
 });
 $('fDel').addEventListener('change', reload);
@@ -1342,8 +1449,13 @@ function renderActiveFilters(){
   if ($('fXa') && !$('fXa').classList.contains('hidden') && $('fXa').value) parts.push(lab('fXa'));
   ['fG','fMiss','fHs'].forEach(id => { const t = lab(id); if (t) parts.push(t); });
   if ($('fQ').value.trim()) parts.push('Tìm: “' + $('fQ').value.trim() + '”');
-  $('activeF').innerHTML = parts.length ? `<b>Đang lọc:</b> ${parts.map(esc).join(' · ')} <button class="btn sm" id="btnClearF">Bỏ tất cả bộ lọc</button>` : '';
-  $('activeF').classList.toggle('hidden', !parts.length);
+  // v3.5.4: lọc, sắp xếp theo từng trường
+  const chips = Object.keys(S.cf || {}).filter(k => ci(k) >= 0).map(k => { const v = [...S.cf[k]];
+    return `<span class="tag cfchip" title="${esc(v.join('; '))}">${esc(k)}: ${esc(v.length <= 3 ? v.join(', ') : nf(v.length) + ' giá trị')} <a data-cfdel="${esc(k)}" title="Bỏ lọc trường này">✕</a></span>`; });
+  if (S.cs && ci(S.cs.k) >= 0) chips.push(`<span class="tag cfchip">Sắp xếp: ${esc(S.cs.k)} ${S.cs.d > 0 ? '↑ tăng dần' : '↓ giảm dần'} <a data-cfdel="__sort" title="Về thứ tự mặc định">✕</a></span>`);
+  const any = parts.length || chips.length;
+  $('activeF').innerHTML = any ? `<b>Đang lọc:</b> ${parts.map(esc).join(' · ')}${parts.length && chips.length ? ' · ' : ''}${chips.join('')} <button class="btn sm" id="btnClearF">Bỏ tất cả bộ lọc</button>` : '';
+  $('activeF').classList.toggle('hidden', !any);
 }
 function renderStats(){
   const gi = ci('Nhóm quân hàm'), st = ci('Trạng thái');
@@ -1365,7 +1477,9 @@ function renderStats(){
 function renderTable(){
   const admin = S.boot.user.role==='ADMIN';
   const cols = [['#','TT']].concat(admin && !$('fXa').value ? [['Tên xã','Xã/phường']] : []).concat(COLS_SHOW);
-  $('thead').innerHTML = cols.map(c=>`<th>${esc(c[1])}</th>`).join('') + '<th></th>';
+  $('thead').innerHTML = cols.map(c => { if (c[0] === '#') return `<th>${esc(c[1])}</th>`; // v3.5.4: ▾ lọc, sắp xếp như Excel
+    const on = (S.cf && S.cf[c[0]]) || (S.cs && S.cs.k === c[0]);
+    return `<th style="white-space:nowrap">${esc(c[1])} <button type="button" class="cfb${on ? ' on' : ''}" data-cf="${esc(c[0])}" title="Lọc, sắp xếp theo ${esc(c[1])}">${S.cs && S.cs.k === c[0] ? (S.cs.d > 0 ? '↑' : '↓') : ''}▾</button></th>`; }).join('') + '<th></th>';
   const start = (S.page-1)*S.per, pageRows = S.view.slice(start, start+S.per);
   const st = ci('Trạng thái');
   if (!pageRows.length){
@@ -1381,7 +1495,7 @@ function renderTable(){
       const tag = (del ? `<span class="tag red" title="${esc(r[ci('Lý do xóa')])}">Đã xóa</span>` :
         (miss ? `<span class="tag warn" title="Còn trống: ${esc(ml.join(', '))}">Thiếu ${miss} mục</span>` : '') +
         (bl.length ? ` <span class="tag red" title="${esc(bl.map(x=>x.k+': '+x.msg).join('; '))}">Sai ${bl.length} mục</span>` : '')) +
-        (hs ? ` <span class="tag ok" title="Hồ sơ scan: ${esc(hs.ten)} (${esc(hs.kb)} KB)">PDF</span>` : '') +
+        (hs ? ` <span class="tag ok" title="Hồ sơ scan: ${esc(hs.ten)} (${esc(hs.kb)} KB)">PDF</span>` : '') + bhnTagR_(r[ci('ID')]) +
         (dp ? ` <span class="tag red" title="Có thể trùng với: ${esc(dp.map(x=>x.ten+' ('+x.xa+')').join('; '))}">⚠ Trùng?</span>` : '') +
         ` <button class="btn sm p3b" data-p360="${esc(r[ci('ID')])}" title="Hồ sơ 360: mọi thông tin, chế độ, dòng thời gian">360°</button>`;
       return `<tr data-id="${esc(r[ci('ID')])}" class="${del?'deleted':''}">${cells}<td class="keep" style="white-space:nowrap">${tag}</td></tr>`;
@@ -3046,7 +3160,7 @@ function pickBox(el, cb, ph){
     const w = fold(q.value).split(/[^a-z0-9]+/).filter(Boolean);
     if (!w.length){ r.innerHTML = '<div class="hint">Gõ ít nhất 1 từ để tìm trong danh sách đang tải.</div>'; return; }
     const L = S.rows.filter(x => x[st] !== 'Đã xóa' && rowMatch(x, w)).slice(0, 8);
-    r.innerHTML = L.map(x => `<div class="pk-i" data-pk="${esc(x[ii])}"><b>${esc(x[ci('Họ và tên')])}</b> <span class="hint">${esc([x[ci('Ngày sinh')], x[ci('Cấp bậc trước khi nghỉ hưu')], x[ci('Tên xã')]].filter(Boolean).join(' · '))}</span></div>`).join('') ||
+    r.innerHTML = L.map(x => `<div class="pk-i" data-pk="${esc(x[ii])}"><b>${esc(x[ci('Họ và tên')])}</b> <span class="hint">${esc([x[ci('Ngày sinh')], x[ci('Cấp bậc trước khi nghỉ hưu')], x[ci('Tên xã')]].filter(Boolean).join(' · '))}</span>${bhnTagR_(x[ii])}</div>`).join('') ||
       '<div class="hint">Không thấy trong danh sách đang tải.' + (isAdm() ? ' Quản trị: ở mục Danh sách chọn Toàn tỉnh hoặc đúng xã rồi thử lại.' : '') + '</div>';
   };
   q.addEventListener('input', draw);
@@ -3673,6 +3787,23 @@ function bhnKhop_(txt){
   return out;
 }
 const BHN_TT_ = { xa: 'Xã đang tiếp nhận', gui: 'Đã gửi tỉnh', tra: 'Tỉnh trả bổ sung', ko: 'Không đủ điều kiện', hd: 'Đã đề nghị thẩm định', huy: 'Đã hủy' };
+/* v3.5.4: tag ngày đề nghị giám định BHN của từng cán bộ (tránh vô tình đề nghị 2 lần). S.bhnIdx[id] = [hồ sơ cũ → mới] (không tính hồ sơ đã hủy) */
+function bhnMoc_(x){
+  if (x.tt === BHN_TT_.hd) return ['Đã đề nghị GĐ', x.dn];
+  if (x.tt === BHN_TT_.ko) return ['BHN không đủ ĐK', x.dn];
+  if (x.tt === BHN_TT_.gui) return ['BHN đã gửi tỉnh', x.gui];
+  return [x.tt === BHN_TT_.tra ? 'BHN tỉnh trả bổ sung' : 'BHN xã tiếp nhận', x.nhan];
+}
+function bhnLs_(x){ const m = bhnMoc_(x); return `${m[0]} ${m[1] || ''} · ${x.tt} · ${x.ma}` + (x.nhan ? ` · xã nhận ${x.nhan}` : '') + (x.gui ? ` · gửi tỉnh ${x.gui}` : '') + (x.dn ? ` · tỉnh xử lý ${x.dn}` : '') + (x.dot ? ` · đợt ${x.dot}` : ''); }
+function bhnTagR_(id){
+  const L = (S.bhnIdx || {})[id]; if (!L || !L.length) return '';
+  const x = L[L.length - 1], m = bhnMoc_(x);
+  return ` <span class="tag bhn" title="${esc('Hồ sơ giám định bệnh hiểm nghèo:\n' + L.map(bhnLs_).join('\n'))}">${esc(m[0] + (m[1] ? ' ' + m[1] : ''))}${L.length > 1 ? ' (' + L.length + ' lần)' : ''}</span>`;
+}
+function bhnCanh_(id){
+  const L = (S.bhnIdx || {})[id]; if (!L || !L.length) return '';
+  return `<div class="warnbox" style="margin:8px 0"><b>Cán bộ này đã có hồ sơ giám định bệnh hiểm nghèo:</b><br>${L.map(x => esc(bhnLs_(x))).join('<br>')}<br><span class="hint">Kiểm tra kỹ để không đề nghị 2 lần.</span></div>`;
+}
 const bhnTag_ = t => `<span class="tag ${t === BHN_TT_.hd ? 'ok' : t === BHN_TT_.ko ? 'red' : t === BHN_TT_.huy ? '' : 'warn'}">${esc(t)}</span>`;
 /** Cộng n ngày làm việc (bỏ thứ Bảy, Chủ nhật; chưa trừ ngày lễ) kể từ ngày d (dd/mm/yyyy...). */
 function nlv_(d, n){
@@ -3706,8 +3837,11 @@ async function renderBhn(force){
   const xa = adm ? $('fXa').value : '';
   if (xa) L = L.filter(x => x.maXa === xa);
   const sel = id => `<input type="checkbox" data-bhnsel="${id}" data-ma="`;
-  const nguoi = x => { const p = x.p || {};
-    return `<b>${esc(x.ten)}</b><div class="hint">${esc([p['Ngày sinh'], p['Cấp bậc trước khi nghỉ hưu'], x.tenXa].filter(Boolean).join(' · '))}</div><div class="hint">${esc(x.ma)}</div>`; };
+  const byId = {}; L.forEach(x => { if (x.tt !== BHN_TT_.huy) (byId[x.id] = byId[x.id] || []).push(x); }); // v3.5.4
+  const khac = x => (byId[x.id] || []).filter(y => y.ma !== x.ma).map(y => { const m = bhnMoc_({ tt: y.tt, nhan: y.ngayNhan, gui: String(y.guiLuc || '').slice(0, 10), dn: String(y.xlLuc || '').slice(0, 10) });
+    return `<span class="tag bhn" title="${esc('Hồ sơ khác của cùng cán bộ: ' + y.ma + ' · ' + y.tt)}">⚠ ${esc(m[0] + ' ' + (m[1] || ''))}</span>`; }).join(' ');
+  const nguoi = x => { const p = x.p || {}, k = khac(x);
+    return `<b>${esc(x.ten)}</b><div class="hint">${esc([p['Ngày sinh'], p['Cấp bậc trước khi nghỉ hưu'], x.tenXa].filter(Boolean).join(' · '))}</div><div class="hint">${esc(x.ma)}</div>${k ? `<div>${k}</div>` : ''}`; };
   const giay = x => { const t = bhnThieu_(x), f = F['BHN_HS:' + x.ma];
     return (t.length ? `<span class="tag warn">Thiếu: ${esc(t.join(', '))}</span>` : '<span class="tag ok">Đủ 3 loại giấy tờ</span>') +
       (f ? ` <a data-tepxem="${esc(f.ma)}" title="${esc(f.goc || f.ten)} · ${esc(f.luc)}">Bản scan</a>` : ' <span class="hint">chưa có bản scan</span>'); };
@@ -3788,8 +3922,8 @@ function openBhn(x, row, tinh){
   $('bhTnBox').open = !!tn.ten;
   $('bhQ').value = ''; bhnTra_(); bhnKhopVe_();
   if (x) $('bhWho').innerHTML = `<div class="pk-sel"><b>${esc(x.ten)}</b> <span class="hint">${esc(x.tenXa)} · ${esc(x.ma)}</span></div>`;
-  else if (row) $('bhWho').innerHTML = whoBox_(row);
-  else pickBox($('bhWho'), r => { S.bhnRow = r; $('bhWho').innerHTML = whoBox_(r); }, 'Gõ để chọn cán bộ đề nghị giám định...');
+  else if (row){ $('bhWho').innerHTML = whoBox_(row); $('bhErr').innerHTML = bhnCanh_(row[ci('ID')]); }
+  else pickBox($('bhWho'), r => { S.bhnRow = r; $('bhWho').innerHTML = whoBox_(r); $('bhErr').innerHTML = bhnCanh_(r[ci('ID')]); }, 'Gõ để chọn cán bộ đề nghị giám định...');
   openM('mBhn');
 }
 function bhnTra_(){
@@ -3828,9 +3962,19 @@ $('btnBhOk').onclick = async () => {
   const maBenh = bhnKhop_(benh).filter(k => k.b).map(k => k.b.stt).filter((v, i, a) => a.indexOf(v) === i).join(', ');
   $('btnBhOk').disabled = true;
   try{
-    const ma = await api('bhnLuu', S.token, { ma: x ? x.ma : '', id: x ? x.id : r[ci('ID')], que: x ? x.que || '' : '', benh, maBenh, tn,
-      don: $('bhDon').checked, tom: $('bhTom').checked, qd: $('bhQd').checked, ngayNhan: ngay || '', gcXa: $('bhGc').value.trim(),
-      tinhNhap: giay, cvSo: giay ? $('bhCvSo').value.trim() : '', cvNgay: giay ? cvNgay : '', tinhNhan: giay ? tNhan : '' });
+    let ma, xn = false; // v3.5.4: máy chủ báo đã có hồ sơ cũ / đang hưởng BHN → hỏi xác nhận rồi gửi lại
+    for (;;){
+      try{
+        ma = await api('bhnLuu', S.token, { ma: x ? x.ma : '', id: x ? x.id : r[ci('ID')], que: x ? x.que || '' : '', benh, maBenh, tn,
+          don: $('bhDon').checked, tom: $('bhTom').checked, qd: $('bhQd').checked, ngayNhan: ngay || '', gcXa: $('bhGc').value.trim(),
+          tinhNhap: giay, cvSo: giay ? $('bhCvSo').value.trim() : '', cvNgay: giay ? cvNgay : '', tinhNhan: giay ? tNhan : '', xacNhanLai: xn });
+        break;
+      }catch(e2){
+        const m = String((e2 && e2.message) || e2), i = m.indexOf('XAC_NHAN|');
+        if (i >= 0 && !xn && confirm(m.slice(i + 9))){ xn = true; continue; }
+        throw new Error(i >= 0 ? m.slice(i + 9) : m);
+      }
+    }
     closeM('mBhn'); toast(giay ? (x ? 'Đã lưu hồ sơ ' : 'Đã nhập hồ sơ ') + ma + ', đang chờ tỉnh kiểm tra.' + ($('bhDon').checked && $('bhTom').checked && $('bhQd').checked ? '' : ' Còn thiếu giấy tờ, chưa lập đợt đề nghị được.')
       : (x ? 'Đã lưu hồ sơ ' : 'Đã tiếp nhận hồ sơ ') + ma + '. Bấm "Đơn 01" để in đơn cho người đề nghị ký.');
     S.bhnL = null; renderBhn(true);
