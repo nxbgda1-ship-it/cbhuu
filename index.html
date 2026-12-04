@@ -853,6 +853,8 @@
       <p style="margin-top:12px">Đồng chí muốn tải danh sách nào?</p>
       <button class="btn ctx-opt" data-ctexp="all"><b>Toàn bộ danh sách</b><small id="ctxAll"></small></button>
       <button class="btn primary ctx-opt" data-ctexp="chua"><b>Chỉ những người chưa được cấp tiền</b><small id="ctxChua"></small></button>
+      <button class="btn ctx-opt" data-ctexp="da"><b>Danh sách đã cấp tiền</b><small id="ctxDa"></small></button>
+      <p class="hint" style="margin:6px 0 0">Cả 3 danh sách đều bỏ những người có tổng tiền bằng 0 (không có chế độ phải cấp).</p>
     </div>
     <div class="dlg-f"><button class="btn" data-close>Hủy</button></div>
   </div>
@@ -985,7 +987,7 @@
 
 <script>
 /* ================= KẾT NỐI MÁY CHỦ ================= */
-const UI_VERSION = '3.5.2 (02/12/2026)'; // phải trùng CFG.VERSION trong Code.gs — lệch nghĩa là trình duyệt đang giữ trang cũ
+const UI_VERSION = '3.5.3 (04/12/2026)'; // phải trùng CFG.VERSION trong Code.gs — lệch nghĩa là trình duyệt đang giữ trang cũ
 const S = { token:null, boot:null, cols:[], rows:[], view:[], page:1, per:50, cur:null, accounts:[], hs:{}, pdf:{}, dup:{}, mail:[], ls:[] };
 const $ = id => document.getElementById(id);
 const ZALO = 'https:' + '/' + '/zalo.me/'; // Apps Script xóa chuỗi có 2 gạch chéo liền nhau, nên phải ghép
@@ -1285,6 +1287,22 @@ function rowMatch(r, words){
   const k = rowKey(r);
   return words.every(w => k.words.some(x => x.startsWith(w)) || (/^\d{3,}$/.test(w) && k.digits.includes(w)));
 }
+/* v3.5.3 (góp ý 04/12/2026): thứ tự trong từng xã: Đối tượng (1, 2a, 2b, ...) → Cấp bậc (cao xuống thấp) → Họ và tên.
+   Bản sao y hệt cmpCanBo_ trong Code.gs. */
+const DT_THU_TU = ['1','2a','2b','2c','2d','2đ','2e','2g','2h','2i','2k.1','2k.2','CSTT'];
+function dtRank(v){ const i = DT_THU_TU.indexOf(String(v ?? '').replace(/\s+/g,'').toLowerCase().replace('cstt','CSTT')); return i < 0 ? 99 : i; }
+function capBacRank(v){
+  const t = String(v ?? '').toLowerCase().replace(/\(.*?\)/g,'').replace(/sĩ/g,'sỹ').replace(/\s+/g,' ').trim();
+  if (!t) return 0;
+  const B = [['đại tướng',100],['thượng tướng',95],['đô đốc',95],['phó đô đốc',90],['trung tướng',90],['chuẩn đô đốc',85],['thiếu tướng',85],
+    ['đại tá',80],['thượng tá',70],['trung tá',60],['thiếu tá',50],['đại úy',40],['thượng úy',30],['trung úy',20],['thiếu úy',15],
+    ['chuẩn úy',12],['thượng sỹ',8],['trung sỹ',7],['hạ sỹ',6],['binh nhất',5],['binh nhì',4]];
+  let w = 1; for (const [k, n] of B) if (t.startsWith(k)){ w = n; break; }
+  if (/\bnl2\b/.test(t)) w += 2; else if (/\bnl1\b/.test(t)) w += 1;
+  if (/\bcn\b/.test(t)) w -= 5;
+  return w;
+}
+function tenKey(v){ const p = String(v ?? '').replace(/\s+/g,' ').trim().split(' '); return (p[p.length-1] + ' ' + p.slice(0,-1).join(' ')).toLowerCase(); }
 function applyFilter(){
   const q = fold($('fQ').value), words = q.split(/[^a-z0-9]+/).filter(Boolean), g = $('fG').value, hsF = $('fHs').value, mF = $('fMiss').value;
   const gi = ci('Nhóm quân hàm'), order = S.boot.groups, ii = ci('ID');
@@ -1292,7 +1310,9 @@ function applyFilter(){
     (!hsF || (hsF==='co') === !!S.hs[r[ii]]) &&
     (!mF || (mF==='trung' ? !!S.dup[r[ii]] : mF==='sai' ? invalidList(r).length > 0 : (mF==='thieu') === (missingCount(r) > 0))));
   const hit = r => q && rowKey(r).name.includes(q) ? 0 : 1; // khớp nguyên cụm trong họ tên → lên đầu
-  S.view.sort((a,b)=> hit(a)-hit(b) || (+a[ci('Mã xã')]||0)-(+b[ci('Mã xã')]||0) || order.indexOf(a[gi])-order.indexOf(b[gi]));
+  const iDt = ci('Đối tượng'), iCb = ci('Cấp bậc trước khi nghỉ hưu'), iTen = ci('Họ và tên'); // v3.5.3: trong xã: Đối tượng → Cấp bậc → Họ tên
+  S.view.sort((a,b)=> hit(a)-hit(b) || (+a[ci('Mã xã')]||0)-(+b[ci('Mã xã')]||0) || order.indexOf(a[gi])-order.indexOf(b[gi]) ||
+    dtRank(a[iDt])-dtRank(b[iDt]) || capBacRank(b[iCb])-capBacRank(a[iCb]) || tenKey(a[iTen]).localeCompare(tenKey(b[iTen]), 'vi'));
   renderActiveFilters();
   renderStats(); renderTable(); renderM07(); // v3.3
 }
@@ -2320,6 +2340,7 @@ function renderChiTraXa(d, words){
     '</tr></thead><tbody>' + body + '</tbody></table>';
   ctFilterBar(shown, allP, 'người');
   S.ctAllN = allP; S.ctChuaN = cntF('chuacap'); // v2.11: số người cho hộp chọn khi tải
+  S.ctCoTienN = blocks.reduce((a, b) => a + b.people.filter(p => ctMoney(v(p.r,'tong')) > 0).length, 0); // v3.5.3: bỏ người 0 đồng khi tải
   S.ctCapN = cntF('dacap'); S.ctCanhN = cntF('canh'); S.ctTienCap = Object.keys(CAP).reduce((a, k) => a + (CAP[k].tien || 0), 0); // v3.0
   $('ctNote').textContent = 'Bấm vào bất kỳ chỗ nào trên hàng để mở hồ sơ; sửa xong bấm Tải lại để cập nhật số tiền. ' +
     'Ô "Đã cấp tiền": đánh dấu khi đã chi trả cho người đó; chỉ đánh dấu được khi đã có hồ sơ scan và đủ thông tin (ô mờ là còn thiếu, rê chuột để xem). ' +
@@ -2395,20 +2416,22 @@ function ctExport(fmt){
   const d = S.ct, xa = d && d.mode === 'xa';
   $('ctxTitle').textContent = 'Tải bảng chi trả (' + ({xlsx:'Excel', docx:'Word', pdf:'PDF'}[fmt] || fmt) + ')';
   if (xa){
-    const all = (S.ctAllN != null) ? S.ctAllN : 0;
-    $('ctxAll').textContent = 'Tất cả ' + nf(all) + ' người trong bảng chi trả' + (d.xa ? ' của ' + d.xa : '');
+    const all = (S.ctCoTienN != null) ? S.ctCoTienN : (S.ctAllN || 0), bo = (S.ctAllN || 0) - all;
+    $('ctxAll').textContent = nf(all) + ' người có tiền phải cấp' + (d.xa ? ' của ' + d.xa : '') + (bo > 0 ? ' (bỏ ' + nf(bo) + ' người 0 đồng)' : '');
     $('ctxChua').textContent = nf(S.ctChuaN || 0) + ' người có tiền, chưa xác nhận đã cấp';
+    $('ctxDa').textContent = nf(S.ctCapN || 0) + ' người đã xác nhận cấp tiền năm ' + ((S.boot.cd||{}).NAM_CHI_TRA || '');
   } else {
-    $('ctxAll').textContent = 'Bảng chi trả ' + (S.boot.user.role === 'ADMIN' && !$('ctXa').value ? 'toàn tỉnh' : '');
+    $('ctxAll').textContent = 'Bảng chi trả ' + (S.boot.user.role === 'ADMIN' && !$('ctXa').value ? 'toàn tỉnh' : '') + ', bỏ người 0 đồng';
     $('ctxChua').textContent = 'Bỏ những người đã xác nhận cấp tiền và người không có tiền phải cấp';
+    $('ctxDa').textContent = 'Chỉ những người đã xác nhận cấp tiền';
   }
   openM('mCtExp');
 }
 document.querySelectorAll('[data-ctexp]').forEach(b => b.addEventListener('click', async () => {
   closeM('mCtExp');
-  const admin = S.boot.user.role === 'ADMIN', chua = b.dataset.ctexp === 'chua';
-  busy(true, 'Đang tạo file bảng chi trả' + (chua ? ' (chỉ người chưa cấp tiền)' : '') + ', vui lòng chờ (10-30 giây)...');
-  try{ saveB64(await api('exportReport', S.token, 'CHI_TRA', admin ? $('ctXa').value : '', CT_FMT, chua)); }
+  const admin = S.boot.user.role === 'ADMIN', mode = b.dataset.ctexp; // v3.5.3: 'all' | 'chua' | 'da'
+  busy(true, 'Đang tạo file bảng chi trả' + ({ chua: ' (chỉ người chưa cấp tiền)', da: ' (chỉ người đã cấp tiền)' }[mode] || '') + ', vui lòng chờ (10-30 giây)...');
+  try{ saveB64(await api('exportReport', S.token, 'CHI_TRA', admin ? $('ctXa').value : '', CT_FMT, mode)); }
   catch(err){ toast(err.message); }
   finally{ busy(false); }
 }));
