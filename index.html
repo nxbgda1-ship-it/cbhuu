@@ -709,6 +709,7 @@
       <div class="toolbar">
         <select id="ctXa" class="admin-only" title="Chọn xã/phường"></select>
         <input id="ctQ" class="grow" autocomplete="off" placeholder="Tìm theo họ tên, cấp bậc, đối tượng...">
+        <button class="btn" id="btnCtCf" title="Lọc, sắp xếp bảng chi trả của xã theo bất kỳ trường nào (như bộ lọc của Excel)">⏷ Lọc theo trường</button>
         <button class="btn" id="ctReload">↻ Tải lại</button>
         <span class="hint" style="margin:0">Tải bảng chi trả:</span>
         <button class="btn primary sm" data-ctfmt="xlsx">Excel</button>
@@ -1018,7 +1019,7 @@
 
 <script>
 /* ================= KẾT NỐI MÁY CHỦ ================= */
-const UI_VERSION = '3.5.5 (04/12/2026)'; // phải trùng CFG.VERSION trong Code.gs — lệch nghĩa là trình duyệt đang giữ trang cũ
+const UI_VERSION = '3.5.6 (06/12/2026)'; // phải trùng CFG.VERSION trong Code.gs — lệch nghĩa là trình duyệt đang giữ trang cũ
 const S = { token:null, boot:null, cols:[], rows:[], view:[], page:1, per:50, cur:null, accounts:[], hs:{}, pdf:{}, dup:{}, mail:[], ls:[] };
 const $ = id => document.getElementById(id);
 const ZALO = 'https:' + '/' + '/zalo.me/'; // Apps Script xóa chuỗi có 2 gạch chéo liền nhau, nên phải ghép
@@ -1343,7 +1344,7 @@ const cfLab = k => (COLS_SHOW.find(c => c[0] === k) || [k, k])[1] === k ? k : (C
 function cfKey_(k, v){
   if (v === CF_TRONG || v === '') return [2, ''];
   if (k === 'Đối tượng') return [0, dtRank(v)];
-  if (k === 'Cấp bậc trước khi nghỉ hưu') return [0, capBacRank(v)];
+  if (k === 'Cấp bậc trước khi nghỉ hưu' || k === 'Cấp bậc') return [0, capBacRank(v)]; // v3.5.6: cả cột Cấp bậc ở bảng chi trả
   if (k === 'Họ và tên') return [1, tenKey(v)];
   let m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(v); if (m) return [0, +m[3] * 10000 + +m[2] * 100 + +m[1]];
   m = /^(\d{1,2})\/(\d{4})$/.exec(v); if (m) return [0, +m[2] * 10000 + +m[1] * 100];
@@ -1359,17 +1360,35 @@ function cfCmpV(k, x, y){
 const cfCmp = (k, ra, rb) => { const x = cfVal(ra, k), y = cfVal(rb, k); if (x === CF_TRONG || y === CF_TRONG) return (x === CF_TRONG) - (y === CF_TRONG); return cfCmpV(k, x, y); };
 const CF_BO = new Set(['ID', 'Mã xã', 'Cập nhật bởi']);
 function cfFields_(){ return S.cols.filter(k => !CF_BO.has(k) && (isAdm() || k !== 'Trạng thái')); }
-function cfOpen(k, anchor){
-  const pop = $('cfPop'); S.cfK = k; S.cfAnchor = anchor;
-  const base = (S.viewBase || S.view).filter(r => Object.keys(S.cf || {}).every(f => f === k || ci(f) < 0 || S.cf[f].has(cfVal(r, f))));
-  const cnt = new Map(); base.forEach(r => { const v = cfVal(r, k); cnt.set(v, (cnt.get(v) || 0) + 1); });
+/* v3.5.6: hộp lọc dùng chung cho Danh sách cán bộ (ctx 'list') và bảng Chi trả của xã (ctx 'ct').
+   Nhớ trường vừa lọc của từng nơi (cả khi tải lại trang) để lần sau bấm nút là mở đúng trường đó. */
+const CF_A_ = {
+  list: { fields: () => cfFields_(), all: () => S.viewBase || S.view || [], val: cfVal, has: k => ci(k) >= 0,
+    cf: () => (S.cf = S.cf || {}), cs: () => S.cs, setCs: v => { S.cs = v; }, apply: () => { S.page = 1; applyFilter(); } },
+  ct: { fields: () => S.ctFields || [], all: () => S.ctPre || [], val: (p, k) => String((p.f || {})[k] ?? '').trim() || CF_TRONG, has: k => (S.ctFields || []).includes(k),
+    cf: () => (S.ctCf = S.ctCf || {}), cs: () => S.ctCs, setCs: v => { S.ctCs = v; }, apply: () => renderChiTra() }
+};
+const cfA_ = () => CF_A_[S.cfCtx || 'list'];
+const CF_LAST_KEY = { list: 'cbh_cfLast', ct: 'cbh_ctCfLast' };
+function cfLast_(ctx){ try{ return localStorage.getItem(CF_LAST_KEY[ctx]) || ''; }catch(e){ return ''; } }
+function cfBtnLab_(){
+  [['list', 'btnCfAdd'], ['ct', 'btnCtCf']].forEach(([ctx, id]) => { const b = $(id); if (!b) return;
+    const k = cfLast_(ctx); b.textContent = k ? '⏷ Lọc: ' + k : '⏷ Lọc theo trường'; });
+}
+function cfOpen(k, anchor, ctx){
+  const pop = $('cfPop'); S.cfCtx = ctx || 'list'; S.cfK = k; S.cfAnchor = anchor;
+  const A = cfA_(), CF = A.cf(), all = A.all();
+  try{ localStorage.setItem(CF_LAST_KEY[S.cfCtx], k); }catch(e){}
+  cfBtnLab_();
+  const base = all.filter(r => Object.keys(CF).every(f => f === k || !A.has(f) || CF[f].has(A.val(r, f))));
+  const cnt = new Map(); base.forEach(r => { const v = A.val(r, k); cnt.set(v, (cnt.get(v) || 0) + 1); });
   // giá trị đang bị lọc bỏ vẫn hiện (bỏ chọn) để chọn lại được
-  if (S.cf && S.cf[k]) (S.viewBase || []).forEach(r => { const v = cfVal(r, k); if (!cnt.has(v)) cnt.set(v, 0); });
+  if (CF[k]) all.forEach(r => { const v = A.val(r, k); if (!cnt.has(v)) cnt.set(v, 0); });
   S.cfVals = [...cnt.keys()].sort((a, b) => a === CF_TRONG ? 1 : b === CF_TRONG ? -1 : cfCmpV(k, a, b)); S.cfCnt = cnt;
-  const sorted = S.cs && S.cs.k === k;
-  pop.innerHTML = `<div class="cfh"><small>Lọc theo trường</small><select id="cfF" title="Chọn trường để lọc">${cfFields_().map(f => `<option value="${esc(f)}"${f === k ? ' selected' : ''}>${esc(f)}</option>`).join('')}</select>` +
-    `<div class="cfs"><button type="button" class="btn sm${sorted && S.cs.d > 0 ? ' primary' : ''}" data-cfs="1" title="A→Z, nhỏ→lớn, cũ→mới; Đối tượng 1→2k.2; Cấp bậc thấp→cao">↑ Tăng dần</button>` +
-    `<button type="button" class="btn sm${sorted && S.cs.d < 0 ? ' primary' : ''}" data-cfs="-1" title="Z→A, lớn→nhỏ, mới→cũ; Cấp bậc cao→thấp">↓ Giảm dần</button></div>` +
+  const sorted = A.cs() && A.cs().k === k;
+  pop.innerHTML = `<div class="cfh"><small>Lọc theo trường</small><select id="cfF" title="Chọn trường để lọc">${A.fields().map(f => `<option value="${esc(f)}"${f === k ? ' selected' : ''}>${esc(f)}</option>`).join('')}</select>` +
+    `<div class="cfs"><button type="button" class="btn sm${sorted && A.cs().d > 0 ? ' primary' : ''}" data-cfs="1" title="A→Z, nhỏ→lớn, cũ→mới; Đối tượng 1→2k.2; Cấp bậc thấp→cao">↑ Tăng dần</button>` +
+    `<button type="button" class="btn sm${sorted && A.cs().d < 0 ? ' primary' : ''}" data-cfs="-1" title="Z→A, lớn→nhỏ, mới→cũ; Cấp bậc cao→thấp">↓ Giảm dần</button></div>` +
     (sorted ? '<button type="button" class="cfs0" data-cfs="0">✕ Bỏ sắp xếp (về thứ tự mặc định)</button>' : '') + '</div>' +
     `<div class="cfb2"><input type="text" id="cfQ" autocomplete="off" placeholder="Tìm trong ${esc(k)}...">` +
     `<div class="cfl" id="cfL"></div></div>` +
@@ -1382,7 +1401,7 @@ function cfOpen(k, anchor){
   setTimeout(() => $('cfQ') && $('cfQ').focus(), 30);
 }
 function cfDrawList_(){
-  const k = S.cfK, q = fold(($('cfQ') || {}).value || ''), cur = S.cf && S.cf[k];
+  const k = S.cfK, q = fold(($('cfQ') || {}).value || ''), cur = cfA_().cf()[k];
   const vis = S.cfVals.filter(v => !q || fold(v).includes(q)); S.cfVis = vis;
   const lim = 800, shown = vis.slice(0, lim);
   const on = v => q ? true : (!cur || cur.has(v));
@@ -1396,28 +1415,38 @@ function cfApply_(){
   const chk = new Set(box.filter(i => i.checked).map(i => i.dataset.cfv));
   let keep;
   if (q) keep = chk; // như Excel: lọc theo kết quả tìm
-  else { keep = new Set(S.cfVals.filter(v => chk.has(v) || S.cfVals.indexOf(v) >= box.length && (!S.cf[k] || S.cf[k].has(v)))); }
+  const A = cfA_(), CF = A.cf();
+  if (!q) keep = new Set(S.cfVals.filter(v => chk.has(v) || S.cfVals.indexOf(v) >= box.length && (!CF[k] || CF[k].has(v))));
   if (!keep.size){ toast('Chọn ít nhất 1 giá trị.'); return; }
-  S.cf = S.cf || {};
-  if (!q && keep.size === S.cfVals.length) delete S.cf[k]; else S.cf[k] = keep;
-  cfClose(); S.page = 1; applyFilter();
+  if (!q && keep.size === S.cfVals.length) delete CF[k]; else CF[k] = keep;
+  cfClose(); A.apply();
 }
 $('cfPop').addEventListener('input', e => { if (e.target.id === 'cfQ') cfDrawList_(); });
 $('cfPop').addEventListener('change', e => {
-  if (e.target.id === 'cfF') return cfOpen(e.target.value, S.cfAnchor);
+  if (e.target.id === 'cfF') return cfOpen(e.target.value, S.cfAnchor, S.cfCtx);
   if (e.target.dataset.cfall) $('cfL').querySelectorAll('[data-cfv]').forEach(i => i.checked = e.target.checked);
 });
 $('cfPop').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); cfApply_(); } if (e.key === 'Escape') cfClose(); });
 $('cfPop').addEventListener('click', e => {
   const t = e.target.closest('button'); if (!t) return;
-  if (t.dataset.cfs !== undefined){ const d = +t.dataset.cfs; S.cs = d ? { k: S.cfK, d } : null; cfClose(); S.page = 1; applyFilter(); return; }
-  if (t.dataset.cfx){ if (S.cf) delete S.cf[S.cfK]; cfClose(); S.page = 1; applyFilter(); return; }
+  const A = cfA_();
+  if (t.dataset.cfs !== undefined){ const d = +t.dataset.cfs; A.setCs(d ? { k: S.cfK, d } : null); cfClose(); A.apply(); return; }
+  if (t.dataset.cfx){ delete A.cf()[S.cfK]; cfClose(); A.apply(); return; }
   if (t.dataset.cfc) return cfClose();
   if (t.dataset.cfo) return cfApply_();
 });
-document.addEventListener('mousedown', e => { if (S.cfK && !e.target.closest('#cfPop') && !e.target.closest('[data-cf]') && e.target.id !== 'btnCfAdd') cfClose(); });
-$('thead').addEventListener('click', e => { const b = e.target.closest('[data-cf]'); if (!b) return; e.stopPropagation(); S.cfK === b.dataset.cf ? cfClose() : cfOpen(b.dataset.cf, b); });
-$('btnCfAdd').onclick = e => { if (S.cfK) return cfClose(); const f = cfFields_(); cfOpen(f.includes('Đối tượng') ? 'Đối tượng' : f[0], e.currentTarget); };
+document.addEventListener('mousedown', e => { if (S.cfK && !e.target.closest('#cfPop') && !e.target.closest('[data-cf]') && !e.target.closest('#btnCfAdd,#btnCtCf')) cfClose(); });
+$('thead').addEventListener('click', e => { const b = e.target.closest('[data-cf]'); if (!b) return; e.stopPropagation(); S.cfK === b.dataset.cf ? cfClose() : cfOpen(b.dataset.cf, b, 'list'); });
+document.body.appendChild($('cfPop')); // v3.5.6: hộp lọc nằm ngoài tab để dùng được cả ở tab Chi trả
+function cfBtnOpen_(ctx, anchor){ // v3.5.6: mở đúng trường đã chọn lần trước, không quay về "Đối tượng"
+  if (S.cfK) return cfClose();
+  const f = CF_A_[ctx].fields(); if (!f.length) return toast('Chưa có bảng để lọc. Chọn xã/phường trước.');
+  const last = cfLast_(ctx);
+  cfOpen(f.includes(last) ? last : f.find(x => /^Đối tượng/.test(x)) || f[0], anchor, ctx);
+}
+$('btnCfAdd').onclick = e => cfBtnOpen_('list', e.currentTarget);
+$('btnCtCf').onclick = e => cfBtnOpen_('ct', e.currentTarget);
+cfBtnLab_();
 $('activeF').addEventListener('click', e => {
   const a = e.target.closest('[data-cfdel]'); if (!a) return;
   if (a.dataset.cfdel === '__sort') S.cs = null; else if (S.cf) delete S.cf[a.dataset.cfdel];
@@ -2305,8 +2334,13 @@ function ctFilterBar(shown, all, unit){
   if (S.ctF === 'dacap') parts.push('Đã cấp tiền');
   if (S.ctF === 'chuacap') parts.push('Chưa cấp tiền');
   if (S.ctF === 'canh') parts.push('Có cảnh báo cần rà soát (trùng, tính tiền, thiếu thông tin)');
-  $('ctF').innerHTML = parts.length ? `<b>Đang lọc:</b> ${parts.map(esc).join(' · ')} (${nf(shown)}/${nf(all)} ${unit}) <button class="btn sm" id="ctClearF">Bỏ lọc</button>` : '';
-  $('ctF').classList.toggle('hidden', !parts.length);
+  const on = S.ct && S.ct.mode !== 'tinh', fl = S.ctFields || [], CCF = S.ctCf || {}; // v3.5.6: lọc theo trường
+  const chips = !on ? [] : Object.keys(CCF).filter(k => fl.includes(k)).map(k => { const v = [...CCF[k]];
+    return `<span class="tag cfchip" title="${esc(v.join('; '))}">${esc(k)}: ${esc(v.length <= 3 ? v.join(', ') : nf(v.length) + ' giá trị')} <a data-ctcfdel="${esc(k)}" title="Bỏ lọc trường này">✕</a></span>`; });
+  if (on && S.ctCs && fl.includes(S.ctCs.k)) chips.push(`<span class="tag cfchip">Sắp xếp: ${esc(S.ctCs.k)} ${S.ctCs.d > 0 ? '↑ tăng dần' : '↓ giảm dần'} <a data-ctcfdel="__sort" title="Về thứ tự mặc định">✕</a></span>`);
+  const any = parts.length || chips.length;
+  $('ctF').innerHTML = any ? `<b>Đang lọc:</b> ${parts.map(esc).join(' · ')}${parts.length && chips.length ? ' · ' : ''}${chips.join('')} (${nf(shown)}/${nf(all)} ${unit}) <button class="btn sm" id="ctClearF">Bỏ lọc</button>` : '';
+  $('ctF').classList.toggle('hidden', !any);
 }
 /* v2.10: cảnh báo trùng, thiếu/sai thông tin tính tiền, thiếu thông tin chi trả (máy chủ tính ở ctCanhBao_, ctDupAll_) */
 function ctXaTags(r){
@@ -2343,6 +2377,7 @@ function renderChiTra0(){
   const d = S.ct; if (!d) return;
   const words = ctWords();
   $('ctWrap').className = 'tbl-wrap ' + (d.mode === 'tinh' ? 'gt' : 'ctl');
+  $('btnCtCf').classList.toggle('hidden', d.mode === 'tinh'); // v3.5.6: lọc theo trường chỉ ở bảng của 1 xã
   if (d.mode === 'tinh'){
     const T = {n:0, adu:0, bao:0, bhn:0, tong:0, duToan:0, cbTrung:0, cbTien:0, cbTra:0, cbThieu:0, cbCanh:0, coTien:0, nCap:0, tienCap:0};
     d.rows.forEach(r => Object.keys(T).forEach(k => T[k] += r[k] || 0));
@@ -2423,8 +2458,34 @@ function renderChiTraXa(d, words){
       fBox('chuacap', nChua, 'Chưa cấp tiền', 'var(--amber)', 'Những người có tiền nhưng chưa xác nhận đã cấp. Bấm để lọc.');
   }
   ctWarnBox(nTien, nTrung, 'Bấm vào ô đỏ phía trên để lọc, bấm vào hàng để mở hồ sơ.');
-  const keep = p => (!words.length || ctHit([v(p.r,'ten'), v(p.r,'cb'), v(p.r,'cv'), v(p.r,'dt'), v(p.r,'tk')].join(' '), words)) &&
+  const pre = p => (!words.length || ctHit([v(p.r,'ten'), v(p.r,'cb'), v(p.r,'cv'), v(p.r,'dt'), v(p.r,'tk')].join(' '), words)) &&
     (!S.ctF || !isF[S.ctF] || isF[S.ctF](p));
+  // v3.5.6: lọc, sắp xếp theo từng trường như tab Danh sách (giá trị lấy theo cột của bảng chi trả)
+  const T17_ = S.boot.dtTT17||{}, aRef_ = Object.keys(T17_).filter(k => T17_[k].admin).map(k => T17_[k].ref);
+  const dtMa_ = s => { if (aRef_.includes(s)) return Object.keys(T17_).find(k => T17_[k].ref === s);
+    const m = /^điểm\s+(\S+)\s+khoản\s+(\d+)/i.exec(s) || /^khoản\s+(\d+)/i.exec(s); return !m ? s : m[2] ? m[2] + m[1] : m[1]; };
+  const hName = h => String(h ?? '').replace(/\s+/g, ' ').trim();
+  const colF = H.map((h, j) => ({ j, k: hName(h) })).filter(c => c.j > 0 && c.k && !/ký nhận|^tt$|^stt$/i.test(c.k));
+  const fields = ['Nhóm'].concat(colF.map(c => c.k).filter((k, i, a) => a.indexOf(k) === i), ['Đã cấp tiền', 'Cảnh báo']);
+  blocks.forEach(b => {
+    const nhom = b.head ? hName(b.head[1]).replace(/\s*[:(-]?\s*\d+\s*đ\/c\)?\s*$/i, '') : '';
+    b.people.forEach(p => {
+      const f = { 'Nhóm': nhom };
+      colF.forEach(c => { if (f[c.k] != null) return; let x = hName(p.r[c.j]);
+        if (c.j === J.dt) x = dtMa_(String(p.r[c.j] ?? '').trim());
+        else if (c.j === J.tk) x = x ? 'Có tài khoản' : 'Chưa có tài khoản';
+        f[c.k] = x; });
+      f['Đã cấp tiền'] = CAP[p.id] ? 'Đã cấp' : ctMoney(v(p.r, 'tong')) > 0 ? 'Chưa cấp' : 'Không có tiền';
+      f['Cảnh báo'] = [isF.trung(p) && 'Trùng', isF.tien(p) && 'Lỗi tính tiền', isF.khac(p) && 'Thiếu thông tin'].filter(Boolean).join(', ') || 'Không';
+      p.f = f;
+    });
+  });
+  S.ctFields = fields;
+  S.ctPre = blocks.reduce((a, b) => a.concat(b.people.filter(pre)), []);
+  const CCF = S.ctCf || {}, cfk = Object.keys(CCF).filter(k => fields.includes(k));
+  const cval = (p, k) => String(p.f[k] ?? '').trim() || CF_TRONG;
+  const keep = p => pre(p) && cfk.every(k => CCF[k].has(cval(p, k)));
+  const cs = S.ctCs && fields.includes(S.ctCs.k) ? S.ctCs : null;
   const cwTags = p => {
     const w = cw(p); if (!w) return '';
     const t = [];
@@ -2457,6 +2518,7 @@ function renderChiTraXa(d, words){
   let shown = 0, body = '';
   blocks.forEach(b => {
     const ps = b.people.filter(keep); shown += ps.length;
+    if (cs) ps.sort((a, c) => cfCmpV(cs.k, cval(a, cs.k), cval(c, cs.k)) * cs.d); // sắp trong từng nhóm
     ps.forEach(p => S.ctVis.push({ id: p.id, cap: !!CAP[p.id], ko: !!KO[p.id], tien: ctMoney(v(p.r,'tong')) > 0, tienSo: ctMoney(v(p.r,'tong')), ten: v(p.r,'ten') }));
     if (b.head && (ps.length || !b.people.length)) body += sumRow(b.head, 'grp');
     body += ps.map(person).join('');
@@ -2493,7 +2555,9 @@ document.addEventListener('click', async e => {
   }
   const f = e.target.closest('[data-ctf]'); // v2.8: ô "Chưa có số tài khoản" bật/tắt lọc
   if (f){ S.ctF = S.ctF === f.dataset.ctf ? '' : f.dataset.ctf; renderChiTra(); return; }
-  if (e.target.id === 'ctClearF'){ S.ctF = ''; $('ctQ').value = ''; renderChiTra(); return; }
+  if (e.target.id === 'ctClearF'){ S.ctF = ''; $('ctQ').value = ''; S.ctCf = {}; S.ctCs = null; renderChiTra(); return; }
+  const cd = e.target.closest('[data-ctcfdel]'); // v3.5.6
+  if (cd){ if (cd.dataset.ctcfdel === '__sort') S.ctCs = null; else if (S.ctCf) delete S.ctCf[cd.dataset.ctcfdel]; renderChiTra(); return; }
   const a = e.target.closest('[data-ctxa]'); if (!a) return;
   e.preventDefault(); $('ctXa').value = a.dataset.ctxa; $('ctQ').value = ''; S.ctF = S.ctF === 'canh' ? 'canh' : ''; loadChiTra(); // v3.3: giữ lọc cảnh báo nếu đang bật
 });
@@ -3442,13 +3506,314 @@ const DOC_CSS_ = 'body{font-family:"Times New Roman",serif;font-size:12pt}table{
   '.n{text-align:right;white-space:nowrap}.c{text-align:center}.ct{text-align:center}tr.l0 td,tr.b td,tr.gr td{font-weight:bold}tr.l1 td{font-weight:bold}' +
   'table.nb td{border:0;font-size:12pt}p{margin:3pt 0}.dl{line-height:1.6}table.ds td,table.ds th{font-size:12pt}';
 function dlHtml(name, body, kind, land){
-  const pg = land ? 'size:841.9pt 595.3pt;mso-page-orientation:landscape;margin:40pt 36pt' : 'size:595.3pt 841.9pt;margin:56pt 42pt 56pt 85pt';
-  const html = '﻿<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns:x="urn:schemas-microsoft-com:office:excel">' +
-    '<head><meta charset="utf-8"><style>@page S1{' + pg + '}div.S1{page:S1}' + DOC_CSS_ + '</style></head><body><div class="S1">' + body + '</div></body></html>';
-  const url = URL.createObjectURL(new Blob([html], { type: kind === 'xls' ? 'application/vnd.ms-excel' : 'application/msword' }));
-  const a = document.createElement('a'); a.href = url; a.download = name + '.' + kind; document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 60000); toast('Đã tạo: ' + name + '.' + kind);
+  let blob = null, ext = kind === 'xls' ? 'xlsx' : 'docx';
+  try{ blob = kind === 'xls' ? OX_.xlsx(body, land) : OX_.docx(body, land); }
+  catch(err){ console.error(err); ext = kind; } // dự phòng: lỗi dựng file thì tải bản HTML như cũ
+  if (!blob){
+    const pg = land ? 'size:841.9pt 595.3pt;mso-page-orientation:landscape;margin:40pt 36pt' : 'size:595.3pt 841.9pt;margin:56pt 42pt 56pt 85pt';
+    const html = '﻿<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns:x="urn:schemas-microsoft-com:office:excel">' +
+      '<head><meta charset="utf-8"><style>@page S1{' + pg + '}div.S1{page:S1}' + DOC_CSS_ + '</style></head><body><div class="S1">' + body + '</div></body></html>';
+    blob = new Blob([html], { type: kind === 'xls' ? 'application/vnd.ms-excel' : 'application/msword' });
+  }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = name + '.' + ext; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000); toast('Đã tạo: ' + name + '.' + ext);
 }
+/* v3.5.6: Word/Excel tải về là .docx/.xlsx thật (trước đây là HTML mang đuôi .doc/.xls nên Word, Excel báo định dạng lạ).
+   Dựng hoàn toàn trong trình duyệt từ cùng nội dung HTML, không cần thư viện ngoài, bản máy tính mất mạng vẫn chạy. */
+const OX_ = (() => {
+  const CRC = new Uint32Array(256);
+  for (let n = 0; n < 256; n++){ let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; CRC[n] = c >>> 0; }
+  const crc32 = u => { let c = 0xFFFFFFFF; for (let i = 0; i < u.length; i++) c = CRC[(c ^ u[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+  function zip(files, type){ // files: [[tên, chuỗi]], nén kiểu lưu thẳng (store)
+    const enc = new TextEncoder(), parts = [], cen = []; let off = 0;
+    const d = new Date(), dt = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate(),
+      tm = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1);
+    for (const [name, s] of files){
+      const nm = enc.encode(name), data = enc.encode(s), crc = crc32(data);
+      const h = new DataView(new ArrayBuffer(30));
+      h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(10, tm, true); h.setUint16(12, dt, true);
+      h.setUint32(14, crc, true); h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, nm.length, true);
+      parts.push(new Uint8Array(h.buffer), nm, data);
+      const c = new DataView(new ArrayBuffer(46));
+      c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true);
+      c.setUint16(12, tm, true); c.setUint16(14, dt, true); c.setUint32(16, crc, true); c.setUint32(20, data.length, true); c.setUint32(24, data.length, true);
+      c.setUint16(28, nm.length, true); c.setUint32(42, off, true);
+      cen.push(new Uint8Array(c.buffer), nm);
+      off += 30 + nm.length + data.length;
+    }
+    const cs = cen.reduce((a, b) => a + b.length, 0), e = new DataView(new ArrayBuffer(22));
+    e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, cs, true); e.setUint32(16, off, true);
+    return new Blob(parts.concat(cen, [new Uint8Array(e.buffer)]), { type });
+  }
+  const xe = s => String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const css = el => { const o = {}; String((el.getAttribute && el.getAttribute('style')) || '').split(';').forEach(d => { const i = d.indexOf(':'); if (i > 0) o[d.slice(0, i).trim().toLowerCase()] = d.slice(i + 1).trim(); }); return o; };
+  const len = (v, base) => { // đổi ra twip (1/20 pt)
+    const m = String(v == null ? '' : v).trim().match(/^(-?[\d.]+)\s*(pt|cm|mm|px|%|in)?$/); if (!m) return null;
+    const n = parseFloat(m[1]), u = m[2] || 'px';
+    return u === 'pt' ? n * 20 : u === 'cm' ? n * 567 : u === 'mm' ? n * 56.7 : u === 'in' ? n * 1440 : u === '%' ? (base || 0) * n / 100 : n * 15;
+  };
+  const parse = body => new DOMParser().parseFromString('<!doctype html><html><body><div>' + body + '</div></body></html>', 'text/html').body.firstChild;
+  const isPB = el => /page-break-before\s*:\s*always/i.test(el.getAttribute('style') || '');
+
+  /* ---------- WORD ---------- */
+  function apply(el, c){
+    const s = css(el), k = el.classList, n = Object.assign({}, c), tg = el.tagName;
+    if (tg === 'B' || tg === 'STRONG' || tg === 'TH') n.b = true;
+    if (tg === 'I' || tg === 'EM') n.i = true;
+    if (tg === 'U') n.u = true;
+    if (tg === 'SUP') n.sup = true;
+    if (tg === 'TH' || k.contains('ct') || k.contains('c')) n.al = 'center';
+    if (k.contains('n')) n.al = 'right';
+    if (k.contains('dl')) n.lh = { line: 384, rule: 'auto' };
+    const al = (s['text-align'] || '').toLowerCase();
+    if (al) n.al = al === 'justify' ? 'both' : al === 'right' ? 'right' : al === 'center' ? 'center' : 'left';
+    if (s['font-size']){ const v = len(s['font-size']); if (v) n.sz = Math.max(2, Math.round(v / 10)); }
+    if (s['font-weight']) n.b = /bold|[6-9]00/.test(s['font-weight']);
+    if (s['font-style']) n.i = /italic/.test(s['font-style']);
+    if (/underline/.test(s['text-decoration'] || '')) n.u = true;
+    if (s['text-indent'] != null){ const v = len(s['text-indent'], c.w); n.ind = v || 0; }
+    if (s['line-height']){
+      const v = s['line-height'].trim();
+      if (/^[\d.]+$/.test(v)) n.lh = { line: Math.round(240 * parseFloat(v)), rule: 'auto' };
+      else { const t = len(v, n.sz * 10); if (t) n.lh = { line: Math.round(t), rule: 'exact' }; }
+    }
+    return n;
+  }
+  const marg = (el, defT, defB) => { // khoảng cách trên/dưới của đoạn
+    const s = css(el); let t = defT, b = defB;
+    if (s.margin){ const v = s.margin.split(/\s+/), f = x => x === 'auto' ? null : len(x); const a = f(v[0]), z = f(v.length > 2 ? v[2] : v[0]); if (a != null) t = a; if (z != null) b = z; }
+    if (s['margin-top']){ const v = len(s['margin-top']); if (v != null) t = v; }
+    if (s['margin-bottom']){ const v = len(s['margin-bottom']); if (v != null) b = v; }
+    return [Math.max(0, Math.round(t)), Math.max(0, Math.round(b))];
+  };
+  const rPr = c => '<w:rPr>' + (c.b ? '<w:b/><w:bCs/>' : '') + (c.i ? '<w:i/><w:iCs/>' : '') + `<w:sz w:val="${c.sz}"/><w:szCs w:val="${c.sz}"/>` +
+    (c.u ? '<w:u w:val="single"/>' : '') + (c.sup ? '<w:vertAlign w:val="superscript"/>' : '') + '</w:rPr>';
+  const pXml = (runs, c, mt, mb, pb) => '<w:p><w:pPr>' + (pb ? '<w:pageBreakBefore/>' : '') +
+    `<w:spacing w:before="${mt}" w:after="${mb}"` + (c.lh ? ` w:line="${c.lh.line}" w:lineRule="${c.lh.rule}"` : ' w:line="240" w:lineRule="auto"') + '/>' +
+    (c.ind ? `<w:ind w:firstLine="${Math.round(c.ind)}"/>` : '') + (c.al && c.al !== 'left' ? `<w:jc w:val="${c.al}"/>` : '') +
+    `<w:rPr><w:sz w:val="${c.sz}"/><w:szCs w:val="${c.sz}"/></w:rPr></w:pPr>` + runs.join('') + '</w:p>';
+  function flow(nodes, ctx, out){
+    let runs = [], pc = null, pm = [0, 0], pb = false;
+    const flush = force => {
+      if (runs.length || force){ out.push(pXml(runs, pc || ctx, pm[0], pm[1], pb)); pb = false; }
+      runs = []; pc = null; pm = [0, 0];
+    };
+    const walk = (n, c) => {
+      if (n.nodeType === 3){
+        let t = n.nodeValue.replace(/[ \t\r\n]+/g, ' ');
+        if (!runs.length || /<w:br\/><\/w:r>$/.test(runs[runs.length - 1])) t = t.replace(/^ /, '');
+        if (t){ if (!pc) pc = c; runs.push('<w:r>' + rPr(c) + '<w:t xml:space="preserve">' + xe(t) + '</w:t></w:r>'); }
+        return;
+      }
+      if (n.nodeType !== 1) return;
+      const tg = n.tagName;
+      if (tg === 'BR'){
+        if (isPB(n)){ flush(false); pb = true; return; }
+        if (!pc) pc = c; runs.push('<w:r>' + rPr(c) + '<w:br/></w:r>'); return;
+      }
+      if (tg === 'STYLE' || tg === 'SCRIPT' || tg === 'COLGROUP') return;
+      if (tg === 'TABLE'){
+        flush(false);
+        if (pb){ out.push('<w:p><w:pPr><w:pageBreakBefore/><w:spacing w:before="0" w:after="0"/><w:rPr><w:sz w:val="2"/></w:rPr></w:pPr></w:p>'); pb = false; }
+        out.push(tbl(n, c)); return;
+      }
+      const c2 = apply(n, c);
+      if (tg === 'P' || /^H[1-6]$/.test(tg)){
+        flush(false); const keep = pb; pc = c2; pm = marg(n, 60, 60); pb = keep;
+        [...n.childNodes].forEach(x => walk(x, c2));
+        if (!pc) pc = c2; flush(true); return;
+      }
+      if (tg === 'DIV' || tg === 'LI' || tg === 'UL' || tg === 'OL'){
+        flush(false); [...n.childNodes].forEach(x => walk(x, c2)); flush(false); return;
+      }
+      [...n.childNodes].forEach(x => walk(x, c2)); // b, i, u, sup, span...
+    };
+    [...nodes].forEach(x => walk(x, ctx));
+    flush(false);
+    return out;
+  }
+  const BD = v => ['top', 'left', 'bottom', 'right'].map(s => `<w:${s} w:val="${v ? 'single' : 'nil'}"${v ? ' w:sz="4" w:space="0" w:color="000000"' : ''}/>`).join('');
+  function grid(t){
+    const R = [...t.rows], occ = R.map(() => []), cells = []; let ncol = 0;
+    R.forEach((tr, ri) => {
+      let col = 0;
+      [...tr.cells].forEach(td => {
+        while (occ[ri][col]) col++;
+        const cs = Math.max(1, +td.colSpan || 1), rs = Math.min(Math.max(1, +td.rowSpan || 1), R.length - ri);
+        const o = { td, tr, ri, col, cs, rs }; cells.push(o);
+        for (let r = ri; r < ri + rs; r++) for (let k = col; k < col + cs; k++) occ[r][k] = o;
+        col += cs; ncol = Math.max(ncol, col);
+      });
+    });
+    return { R, occ, cells, ncol };
+  }
+  function tbl(t, c){
+    const ts = css(t), nb = t.classList.contains('nb');
+    let tw = ts.width ? len(ts.width, c.w) : c.w; if (!tw || tw > c.w) tw = c.w;
+    const center = t.getAttribute('align') === 'center' || /auto/.test(ts.margin || '');
+    const G = grid(t); if (!G.ncol) return '';
+    const W = new Array(G.ncol).fill(null), cg = [...t.children].find(x => x.tagName === 'COLGROUP');
+    if (cg) [...cg.children].forEach((col, i) => { if (i < G.ncol){ const v = len(css(col).width || col.getAttribute('width'), tw); if (v) W[i] = v; } });
+    G.cells.forEach(x => { if (x.cs === 1 && W[x.col] == null){ const v = len(css(x.td).width || x.td.getAttribute('width'), tw); if (v) W[x.col] = v; } });
+    const fixed = W.reduce((a, v) => a + (v || 0), 0), free = W.filter(v => v == null).length;
+    if (free){ const each = Math.max(600, (tw - fixed) / free); W.forEach((v, i) => { if (v == null) W[i] = each; }); }
+    const sum = W.reduce((a, b) => a + b, 0); W.forEach((v, i) => { W[i] = Math.round(v * tw / sum); });
+    let x = `<w:tbl><w:tblPr><w:tblW w:w="${Math.round(tw)}" w:type="dxa"/>` + (center ? '<w:jc w:val="center"/>' : '') +
+      `<w:tblBorders>${BD(false)}</w:tblBorders><w:tblLayout w:type="fixed"/>` +
+      '<w:tblCellMar><w:top w:w="40" w:type="dxa"/><w:left w:w="57" w:type="dxa"/><w:bottom w:w="40" w:type="dxa"/><w:right w:w="57" w:type="dxa"/></w:tblCellMar>' +
+      `</w:tblPr><w:tblGrid>${W.map(w => `<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid>`;
+    const span = (o) => W.slice(o.col, o.col + o.cs).reduce((a, b) => a + b, 0);
+    const bord = o => {
+      const s = css(o.td); let on = !nb;
+      if (/^0|none/.test(s.border || '')) on = false;
+      const top = s['border-top'] && !/^0|none/.test(s['border-top']);
+      return '<w:tcBorders>' + ['top', 'left', 'bottom', 'right'].map(k => { const v = on || (k === 'top' && top);
+        return `<w:${k} w:val="${v ? 'single' : 'nil'}"${v ? ' w:sz="4" w:space="0" w:color="000000"' : ''}/>`; }).join('') + '</w:tcBorders>';
+    };
+    G.R.forEach((tr, ri) => {
+      const head = tr.parentNode && tr.parentNode.tagName === 'THEAD';
+      x += '<w:tr>' + (head ? '<w:trPr><w:tblHeader/></w:trPr>' : '');
+      for (let col = 0; col < G.ncol;){
+        const o = G.occ[ri][col];
+        if (!o){ x += `<w:tc><w:tcPr><w:tcW w:w="${W[col]}" w:type="dxa"/><w:tcBorders>${BD(!nb)}</w:tcBorders></w:tcPr><w:p/></w:tc>`; col++; continue; }
+        const w = span(o), pr = `<w:tcW w:w="${w}" w:type="dxa"/>` + (o.cs > 1 ? `<w:gridSpan w:val="${o.cs}"/>` : '');
+        if (o.ri !== ri){ x += `<w:tc><w:tcPr>${pr}<w:vMerge/>${bord(o)}</w:tcPr><w:p/></w:tc>`; col += o.cs; continue; }
+        const s = css(o.td), tc = o.tr.classList;
+        let cc = Object.assign({}, c, { al: 'left', ind: 0, b: c.b, sz: nb || t.classList.contains('ds') ? 24 : 21 });
+        if (tc.contains('l0') || tc.contains('l1') || tc.contains('b') || tc.contains('gr')) cc.b = true;
+        cc = apply(o.td, cc); cc.w = Math.max(400, w - 114);
+        const va = (s['vertical-align'] || (o.td.tagName === 'TH' ? 'middle' : 'top')).toLowerCase();
+        const pad0 = /^0(px|pt)?$/.test((s.padding || '').trim());
+        const inner = flow(o.td.childNodes, cc, []);
+        if (!inner.length || /<\/w:tbl>$/.test(inner[inner.length - 1])) inner.push(pXml([], cc, 0, 0, false));
+        x += `<w:tc><w:tcPr>${pr}` + (o.rs > 1 ? '<w:vMerge w:val="restart"/>' : '') + bord(o) +
+          (pad0 ? '<w:tcMar><w:top w:w="0" w:type="dxa"/><w:left w:w="0" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tcMar>' : '') +
+          `<w:vAlign w:val="${va === 'middle' ? 'center' : va === 'bottom' ? 'bottom' : 'top'}"/></w:tcPr>` + inner.join('') + '</w:tc>';
+        col += o.cs;
+      }
+      x += '</w:tr>';
+    });
+    return x + '</w:tbl>';
+  }
+  const PG = land => land ? { w: 16838, h: 11906, t: 1134, b: 1134, l: 1418, r: 851 } : { w: 11906, h: 16838, t: 1134, b: 1134, l: 1701, r: 851 };
+  function docx(body, land){
+    const pg = PG(land), root = parse(body);
+    const parts = flow(root.childNodes, { sz: 24, al: 'left', ind: 0, lh: null, b: false, i: false, u: false, sup: false, w: pg.w - pg.l - pg.r }, []);
+    const W_NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
+    const doc = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ${W_NS}><w:body>` + parts.join('') +
+      `<w:sectPr><w:pgSz w:w="${pg.w}" w:h="${pg.h}"${land ? ' w:orient="landscape"' : ''}/>` +
+      `<w:pgMar w:top="${pg.t}" w:right="${pg.r}" w:bottom="${pg.b}" w:left="${pg.l}" w:header="567" w:footer="567" w:gutter="0"/></w:sectPr></w:body></w:document>`;
+    const F = 'w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:eastAsia="Times New Roman" w:cs="Times New Roman"';
+    const sty = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles ${W_NS}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts ${F}/>` +
+      '<w:sz w:val="24"/><w:szCs w:val="24"/><w:lang w:val="vi-VN" w:eastAsia="en-US" w:bidi="ar-SA"/></w:rPr></w:rPrDefault>' +
+      '<w:pPrDefault><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>' +
+      '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>' +
+      '<w:style w:type="table" w:default="1" w:styleId="TableNormal"><w:name w:val="Normal Table"/><w:uiPriority w:val="99"/><w:semiHidden/><w:tblPr><w:tblInd w:w="0" w:type="dxa"/>' +
+      '<w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="108" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar></w:tblPr></w:style></w:styles>';
+    const set = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:settings ${W_NS}><w:defaultTabStop w:val="720"/>` +
+      '<w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>';
+    const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+    return zip([
+      ['[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>' +
+        '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
+        '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>' +
+        '<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/></Types>'],
+      ['_rels/.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${R}/officeDocument" Target="word/document.xml"/></Relationships>`],
+      ['word/_rels/document.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${R}/styles" Target="styles.xml"/><Relationship Id="rId2" Type="${R}/settings" Target="settings.xml"/></Relationships>`],
+      ['word/document.xml', doc], ['word/styles.xml', sty], ['word/settings.xml', set]
+    ], 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+  }
+
+  /* ---------- EXCEL ---------- */
+  function txt(el){
+    let s = '';
+    const w = n => {
+      if (n.nodeType === 3){ s += n.nodeValue.replace(/[ \t\r\n]+/g, ' '); return; }
+      if (n.nodeType !== 1) return;
+      if (n.tagName === 'BR'){ s += '\n'; return; }
+      const blk = /^(P|DIV|TR|TABLE|LI)$/.test(n.tagName);
+      if (blk && s && !/\n$/.test(s)) s += '\n';
+      [...n.childNodes].forEach(w);
+      if (blk && s && !/\n$/.test(s)) s += '\n';
+    };
+    w(el);
+    return s.split('\n').map(x => x.replace(/ /g, ' ').trim()).join('\n').replace(/\n{2,}/g, '\n').trim();
+  }
+  const bold = el => { if (el.tagName === 'TH') return true; const t = txt(el); if (!t) return false;
+    const b = [...el.querySelectorAll('b,strong')].map(txt).join(''); return b.replace(/\s/g, '') === t.replace(/\s/g, ''); };
+  const colL = i => { let s = ''; i++; while (i){ const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = (i - m - 1) / 26; } return s; };
+  function xlsx(body, land){
+    const root = parse(body), rows = [], merges = []; let maxc = 1;
+    const addP = el => { const t = txt(el); if (!t) return; const k = el.classList, s = css(el);
+      rows.push({ wide: true, t, b: bold(el), c: k.contains('ct') || k.contains('c') || /center/.test(s['text-align'] || '') }); };
+    const addT = t => {
+      const G = grid(t), nb = t.classList.contains('nb'), base = rows.length;
+      G.R.forEach(() => rows.push({ cells: [] }));
+      maxc = Math.max(maxc, G.ncol);
+      G.cells.forEach(o => {
+        const s = css(o.td), k = o.td.classList, tc = o.tr.classList, v = txt(o.td);
+        const num = k.contains('n') && /^-?\d{1,3}(\.\d{3})*$/.test(v);
+        const st = { b: bold(o.td) || tc.contains('l0') || tc.contains('l1') || tc.contains('b') || tc.contains('gr'),
+          bd: !nb && !/^0|none/.test(s.border || ''), c: o.td.tagName === 'TH' || k.contains('c') || k.contains('ct') || /center/.test(s['text-align'] || ''), n: num };
+        for (let r = 0; r < o.rs; r++) for (let q = 0; q < o.cs; q++)
+          rows[base + o.ri + r].cells[o.col + q] = r || q ? { st } : { st, one: o.cs === 1, v: num ? Number(v.replace(/\./g, '')) : v };
+        if (o.rs > 1 || o.cs > 1) merges.push([base + o.ri, o.col, base + o.ri + o.rs - 1, o.col + o.cs - 1]);
+      });
+    };
+    const walk = el => [...el.children].forEach(n => {
+      if (n.tagName === 'TABLE') addT(n); else if (n.tagName === 'DIV') walk(n); else if (n.tagName === 'BR'){ if (isPB(n)) rows.push({ wide: true, t: '' }); } else addP(n);
+    });
+    walk(root);
+    const widths = new Array(maxc).fill(6);
+    rows.forEach(r => (r.cells || []).forEach((c, i) => { if (c && c.one && c.v != null){ const l = Math.max(...String(c.v).split('\n').map(x => x.length)); widths[i] = Math.min(45, Math.max(widths[i], l + 2)); } }));
+    const XF = st => (st.b ? 1 : 0) + (st.bd ? 2 : 0) + (st.c ? 4 : 0) + (st.n ? 8 : 0);
+    let sd = '';
+    rows.forEach((r, ri) => {
+      const rn = ri + 1; sd += `<row r="${rn}">`;
+      if (r.wide){
+        if (r.t){ sd += `<c r="A${rn}" s="${XF({ b: r.b, c: r.c })}" t="inlineStr"><is><t xml:space="preserve">${xe(r.t)}</t></is></c>`; if (maxc > 1) merges.push([ri, 0, ri, maxc - 1]); }
+      } else r.cells.forEach((c, i) => {
+        if (!c) return; const ref = colL(i) + rn, s = XF(c.st);
+        if (c.v == null || c.v === '') sd += `<c r="${ref}" s="${s}"/>`;
+        else if (typeof c.v === 'number') sd += `<c r="${ref}" s="${s}"><v>${c.v}</v></c>`;
+        else sd += `<c r="${ref}" s="${s}" t="inlineStr"><is><t xml:space="preserve">${xe(c.v)}</t></is></c>`;
+      });
+      sd += '</row>';
+    });
+    const NS = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
+    const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet ${NS}><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>` +
+      `<cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${sd}</sheetData>` +
+      (merges.length ? `<mergeCells count="${merges.length}">${merges.map(m => `<mergeCell ref="${colL(m[1])}${m[0] + 1}:${colL(m[3])}${m[2] + 1}"/>`).join('')}</mergeCells>` : '') +
+      '<pageMargins left="0.5" right="0.4" top="0.6" bottom="0.6" header="0.3" footer="0.3"/>' +
+      `<pageSetup paperSize="9" orientation="${land ? 'landscape' : 'portrait'}" fitToWidth="1" fitToHeight="0"/></worksheet>`;
+    let xfs = '';
+    for (let i = 0; i < 16; i++){ const b = i & 1, bd = (i >> 1) & 1, c = (i >> 2) & 1, n = (i >> 3) & 1;
+      xfs += `<xf numFmtId="${n ? 3 : 0}" fontId="${b}" fillId="0" borderId="${bd}" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"${n ? ' applyNumberFormat="1"' : ''}>` +
+        `<alignment horizontal="${c ? 'center' : n ? 'right' : 'left'}" vertical="${c ? 'center' : 'top'}" wrapText="1"/></xf>`; }
+    const thin = '<left style="thin"><color auto="1"/></left><right style="thin"><color auto="1"/></right><top style="thin"><color auto="1"/></top><bottom style="thin"><color auto="1"/></bottom><diagonal/>';
+    const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
+      '<fonts count="2"><font><sz val="12"/><name val="Times New Roman"/><family val="1"/></font><font><b/><sz val="12"/><name val="Times New Roman"/><family val="1"/></font></fonts>' +
+      '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>' +
+      `<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border>${thin}</border></borders>` +
+      '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+      `<cellXfs count="16">${xfs}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+    const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+    return zip([
+      ['[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>' +
+        '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+        '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
+        '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'],
+      ['_rels/.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${R}/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+      ['xl/workbook.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook ${NS}><sheets><sheet name="Danh sach" sheetId="1" r:id="rId1"/></sheets></workbook>`],
+      ['xl/_rels/workbook.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${R}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${R}/styles" Target="styles.xml"/></Relationships>`],
+      ['xl/worksheets/sheet1.xml', sheet], ['xl/styles.xml', styles]
+    ], 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  }
+  return { docx, xlsx };
+})();
 function printHtml(title, body, land){
   const w = window.open('', '_blank'); if (!w){ toast('Trình duyệt chặn cửa sổ in. Cho phép cửa sổ bật lên rồi thử lại.'); return; }
   w.document.write(`<html><head><meta charset="utf-8"><title>${esc(title)}</title><style>@page{size:A4 ${land ? 'landscape' : 'portrait'};margin:12mm}${DOC_CSS_}</style></head><body>${body}</body></html>`);
