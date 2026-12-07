@@ -1119,6 +1119,7 @@ async function startApp(mustChange){
   try{
     if (IS_APP) await appInit(); // v3.4
     S.boot = await api('bootstrap', S.token);
+    if (S.boot.setupMsg){ console.log(S.boot.setupMsg); toast(/LỖI/.test(S.boot.setupMsg) ? 'Tự chạy setup có lỗi, xem Nhật ký Apps Script.' : 'Đã tự cập nhật cấu hình cho phiên bản ' + UI_VERSION); S.boot.setupMsg = ''; } // v3.5.6
     $('btnApp').classList.toggle('hidden', !(IS_APP || PWA_URL));
     $('btnApp').textContent = IS_APP ? 'Bản máy tính' : 'Tải bản máy tính';
     const u = S.boot.user, admin = u.role==='ADMIN';
