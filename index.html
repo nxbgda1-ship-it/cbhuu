@@ -1019,7 +1019,7 @@
 
 <script>
 /* ================= KẾT NỐI MÁY CHỦ ================= */
-const UI_VERSION = '3.5.7 (09/12/2026)'; // phải trùng CFG.VERSION trong Code.gs — lệch nghĩa là trình duyệt đang giữ trang cũ
+const UI_VERSION = '3.5.8 (09/12/2026)'; // phải trùng CFG.VERSION trong Code.gs — lệch nghĩa là trình duyệt đang giữ trang cũ
 const S = { token:null, boot:null, cols:[], rows:[], view:[], page:1, per:50, cur:null, accounts:[], hs:{}, pdf:{}, dup:{}, mail:[], ls:[] };
 const $ = id => document.getElementById(id);
 const ZALO = 'https:' + '/' + '/zalo.me/'; // Apps Script xóa chuỗi có 2 gạch chéo liền nhau, nên phải ghép
@@ -4618,6 +4618,11 @@ const APP = { q: [], err: [], ch: [], off: false, offT: 0, flushing: false, inst
 const APP_CACHE = new Set(['bootstrap','listRecords','trangChu','badges','chiTraView','inboxList','hoSo360','dcList','bdList',
   'adminThongKe','adminListAccounts','adminListChanges','duToanBang','tepList']);
 const APP_SWR = new Set(['bootstrap','listRecords','trangChu','chiTraView']); /* v3.4.1: thêm Chi trả */
+/* v3.5.8 (góp ý 09/12/2026): bấm nút "Tải lại" thì lấy thẳng từ máy chủ, có vòng quay chờ, không đưa bản lưu trên máy ra trước */
+document.addEventListener('click', e => {
+  const b = e.target && e.target.closest ? e.target.closest('button') : null;
+  if (b && (/Reload$/.test(b.id) || /Tải lại/.test(b.textContent || ''))) APP.forceT = Date.now();
+}, true);
 
 const IDB = (() => {
   let dbp = null;
@@ -4673,7 +4678,7 @@ async function cachedCall(fn, args){
   const net = () => apiFetch(fn, args).then(v => { IDB.set(key, { v, t: Date.now() }); return v; });
   const c = await IDB.get(key);
   if (navigator.onLine === false){ if (c){ setOff(true, c.t); return c.v; } throw offErr(); }
-  if (c && APP_SWR.has(fn)){
+  if (c && APP_SWR.has(fn) && !(Date.now() - (APP.forceT || 0) < 5000)){
     net().then(v => appFresh(fn, args, c.v, v)).catch(e => {
       if (e.off) setOff(true, c.t);
       else if (String(e.message).indexOf('PHIEN_HET_HAN') >= 0) forceLogout('Phiên làm việc đã hết hạn. Vui lòng đăng nhập lại.');
