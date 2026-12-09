@@ -1,7 +1,7 @@
 /* Service worker của bản máy tính: giữ sẵn giao diện trên máy để mở được khi mất mạng.
    Luôn lấy bản mới nhất từ mạng trước (nên cập nhật phiên bản là tự có), mất mạng thì dùng bản đã lưu.
    Dòng CACHE do tao_ban_may_tinh.py tự ghi theo UI_VERSION, không sửa tay. */
-const CACHE = 'cbh-3.5.8';
+const CACHE = 'cbh-3.5.9';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
