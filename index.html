@@ -1019,7 +1019,7 @@
 
 <script>
 /* ================= KẾT NỐI MÁY CHỦ ================= */
-const UI_VERSION = '3.5.11 (09/12/2026)'; // phải trùng CFG.VERSION trong Code.gs — lệch nghĩa là trình duyệt đang giữ trang cũ
+const UI_VERSION = '3.5.12 (11/12/2026)'; // phải trùng CFG.VERSION trong Code.gs — lệch nghĩa là trình duyệt đang giữ trang cũ
 const S = { token:null, boot:null, cols:[], rows:[], view:[], page:1, per:50, cur:null, accounts:[], hs:{}, pdf:{}, dup:{}, mail:[], ls:[] };
 const $ = id => document.getElementById(id);
 const ZALO = 'https:' + '/' + '/zalo.me/'; // Apps Script xóa chuỗi có 2 gạch chéo liền nhau, nên phải ghép
@@ -1041,7 +1041,7 @@ function api1(fn, args){
    Lệnh CHỈ ĐỌC: quá API_WAIT giây chưa có kết quả thì gửi lại (tối đa 3 lần), lấy kết quả về trước.
    Lệnh GHI (lưu, xóa, tải hồ sơ, gửi thư...) không tự gửi lại để tránh ghi 2 lần. */
 const API_RETRY = new Set(['bootstrap','listRecords','badges','inboxList','chiTraView','adminThongKe','adminListAccounts',
-  'adminGetLog','adminListChanges','getHoSo','dupOf','trangChu','bdList','dcList','hoSo360','bhnList']);
+  'adminGetLog','adminListChanges','getHoSo','dupOf','trangChu','bdList','dcList','hoSo360','bhnList','bhnDangHuong']);
 const API_WAIT = [25, 35, 60];
 function api(fn, ...args){
   if (!API_RETRY.has(fn)) return api1(fn, args);
@@ -1748,10 +1748,22 @@ function parseKhoang(v){
   if (to && to.y*12+to.m < from.y*12+from.m) return null;
   return {from, to, s: a + (b ? ' - ' + b : '')};
 }
+/** v3.5.12: hồ sơ đã xóa với lý do từ trần → {d, y, m}; bản sao tuTranOf_ ở Code.gs. */
+function tuTranOf(st, ly){
+  if (String(st||'').trim() !== 'Đã xóa') return null;
+  const f = fold(ly); if (!/tu tran/.test(f)) return null;
+  let m = /(\d{1,2})\/(\d{1,2})\/((?:19|20)\d{2})/.exec(f);
+  if (m) return { d: pad2(+m[1]) + '/' + pad2(+m[2]) + '/' + m[3], y: +m[3], m: +m[2] };
+  m = /(\d{1,2})\/((?:19|20)\d{2})/.exec(f);
+  return m ? { d: pad2(+m[1]) + '/' + m[2], y: +m[2], m: +m[1] } : null;
+}
 function cheDo(get){
   const ch = S.boot.cd || {}, nam = +ch.NAM_CHI_TRA || new Date().getFullYear(), R = ['','I','II','III','IV'], quy = m => Math.floor((m-1)/3)+1;
   const out = {adu:0, bao:0, bhn:0, tong:0, notes:[]}, rule = S.boot.doiTuong[String(get('Đối tượng')||'').trim()], nh = ymOf(get('Ngày nghỉ hưu'));
   const cstt = S.boot.cstt && String(get('Đối tượng')||'').trim() === S.boot.cstt.ma;
+  const tt = tuTranOf(get('Trạng thái'), get('Lý do xóa')); // v3.5.12: như cheDo_ ở Code.gs
+  if (tt && tt.y < nam) { out.notes.push('Từ trần ' + tt.d + ' (trước năm ' + nam + ')'); return out; }
+  if (tt) out.notes.push('Từ trần ' + tt.d);
   if (!rule) out.notes.push('Chưa xác định đối tượng');
   else if (cstt) {} // v2.9: CSTT không có AĐD, báo chí; chỉ tính BHN (tâm thần)
   else if (!nh) out.notes.push('Thiếu/sai ngày nghỉ hưu - chưa tính AĐD, báo chí');
@@ -1774,13 +1786,15 @@ function cheDo(get){
   if (tg && !k) out.notes.push('Thời gian hưởng BHN sai dạng');
   else if (!tg && String(get('Hỗ trợ bệnh hiểm nghèo')||'').trim()) out.notes.push('Có thông tin BHN nhưng chưa có thời gian hưởng');
   if (k){
+    let kTo = k.to;
+    if (tt && (!kTo || kTo.y * 12 + kTo.m > tt.y * 12 + tt.m)) kTo = { y: tt.y, m: tt.m };
     const qa = k.from.y < nam ? 1 : k.from.y === nam ? quy(k.from.m) : 5;
-    const qb = !k.to || k.to.y > nam ? 4 : k.to.y === nam ? quy(k.to.m) : 0;
+    const qb = !kTo || kTo.y > nam ? 4 : kTo.y === nam ? quy(kTo.m) : 0;
     const tamThan = /tam than/.test(fold(get('Hỗ trợ bệnh hiểm nghèo'))); // v2.9: tâm thần 1 lần, bệnh khác 2 lần lương cơ sở
     const hs = tamThan ? (toNum(ch.BHN_TAM_THAN_HE_SO) || 1) : (toNum(ch.BHN_HE_SO) || 2);
     for (let j = qa; j <= qb; j++) out.bhn += hs * toNum(ch['LCS_Q'+j]);
-    if (qa > qb) out.notes.push(k.to && k.to.y < nam ? 'BHN: từ trần trước năm ' + nam : 'BHN hưởng từ năm sau');
-    else if (qa > 1 || qb < 4) out.notes.push('BHN quý ' + R[qa] + (qb > qa ? '–' + R[qb] : '') + (k.to && k.to.y === nam ? ' (từ trần ' + pad2(k.to.m) + '/' + nam + ')' : ''));
+    if (qa > qb) out.notes.push(kTo && kTo.y < nam ? 'BHN: từ trần trước năm ' + nam : 'BHN hưởng từ năm sau');
+    else if (qa > 1 || qb < 4) out.notes.push('BHN quý ' + R[qa] + (qb > qa ? '–' + R[qb] : '') + (kTo && kTo.y === nam ? ' (từ trần ' + pad2(kTo.m) + '/' + nam + ')' : ''));
   }
   out.tong = out.adu + out.bao + out.bhn;
   return out;
@@ -2511,8 +2525,10 @@ function renderChiTraXa(d, words){
       (c ? `<div class="sub">${esc(String(c.luc).slice(0,10))}</div>` : '') + (c && c.lech ? '<div><span class="tag red">Tiền đổi</span></div>' : '') + '</td>';
   };
   S.ctVis = []; // v2.11: người đang hiện (ô đánh dấu ở dòng tiêu đề)
-  const person = p => `<tr data-ctopen="${esc(p.id)}"${adminRef.includes(v(p.r,'dt')) ? ' data-cstt="1"' : ''}${isF.tien(p) ? ' class="cwr"' : CAP[p.id] ? ' class="cap"' : ''} title="${isF.tien(p) ? esc('Số tiền có thể chưa đúng:\n' + cw(p).tien.join('\n') + '\nBấm để mở hồ sơ') : 'Bấm để mở hồ sơ'}">` +
-    `<td class="c">${esc(p.r[0])}</td><td><b>${esc(v(p.r,'ten'))}</b>${v(p.r,'cv') ? `<div class="sub">${esc(v(p.r,'cv'))}</div>` : ''}${cwTags(p)}</td>` +
+  const TT = d.tuTran || {}; // v3.5.12: người từ trần trong năm (đã ghi giảm) vẫn nhận tiền năm chi trả
+  const ttTag = p => TT[p.id] ? `<div><span class="tag red" title="Đã ghi giảm (từ trần), vẫn được nhận tiền chế độ năm ${esc(d.nam)}">Từ trần ${esc(TT[p.id])}</span></div>` : '';
+  const person = p => `<tr data-ctopen="${esc(p.id)}"${TT[p.id] ? ` data-tt="${esc(TT[p.id])}"` : ''}${adminRef.includes(v(p.r,'dt')) ? ' data-cstt="1"' : ''}${isF.tien(p) ? ' class="cwr"' : CAP[p.id] ? ' class="cap"' : ''} title="${isF.tien(p) ? esc('Số tiền có thể chưa đúng:\n' + cw(p).tien.join('\n') + '\nBấm để mở hồ sơ') : 'Bấm để mở hồ sơ'}">` +
+    `<td class="c">${esc(p.r[0])}</td><td><b>${esc(v(p.r,'ten'))}</b>${v(p.r,'cv') ? `<div class="sub">${esc(v(p.r,'cv'))}</div>` : ''}${ttTag(p)}${cwTags(p)}</td>` +
     `<td class="nw">${esc(v(p.r,'cb'))}</td><td class="c" title="${esc(v(p.r,'dt'))}">${esc(dtMa(v(p.r,'dt')))}</td><td class="nw">${esc(v(p.r,'nh'))}</td>` + money(p.r) + capTd(p) +
     `<td class="nw">${J.tk >= 0 ? tkTag(v(p.r,'tk')) : ''}</td><td class="gc" title="${esc(v(p.r,'gc'))}"><div class="cl2">${esc(v(p.r,'gc'))}</div></td></tr>`;
   const sumRow = (r, cls) => `<tr class="${cls}"><td class="c">${esc(r[0])}</td><td colspan="4">${esc(r[1])}</td>${money(r)}<td colspan="3"></td></tr>`;
@@ -2547,6 +2563,7 @@ document.addEventListener('click', async e => {
   const o = e.target.closest('[data-ctopen]'); // v2.7: mở hồ sơ từ bảng chi trả
   if (o){
     e.preventDefault();
+    if (o.dataset.tt){ toast('Đồng chí này đã ghi giảm (từ trần ' + o.dataset.tt + '), hồ sơ nằm trong mục đã xóa. Bảng chi trả vẫn giữ để cấp tiền chế độ năm nay.'); return; }
     const id = o.dataset.ctopen, find = () => (S.rows || []).find(r => r[ci('ID')] === id);
     let row = S.cols ? find() : null;
     if (!row && S.boot.user.role === 'ADMIN' && $('ctXa').value){ $('fXa').value = $('ctXa').value; await reload(); row = find(); }
@@ -2897,7 +2914,7 @@ const TASK = {
   gm: { t: 'Gặp mặt cán bộ hưu', cc: 'NĐ 343/2025 Điều 6 khoản 2; Điều 9 khoản 2', soonNote: 'Dự kiến làm bản tối thiểu ở giai đoạn 3 (đầu 12/2026) cho kịp đợt 22/12/2026, vừa làm vừa sửa. Trong lúc chờ, các mẫu gặp mặt bên dưới vẫn tải được như cũ.',
     steps: [{ t: 'Lập danh sách' }, { t: 'Xã xác nhận' }, { t: 'Kế hoạch' }, { t: 'Phân buổi' }, { t: 'Giấy mời' }, { t: 'Kinh phí, quà' }, { t: 'Kết quả' }] },
   bhn: { t: 'Bệnh hiểm nghèo, tâm thần', cc: 'NĐ 343/2025 Điều 5; TT 37/2026/TT-BYT', def: 'xa', on: bhnStep, // v3.5: làm bước 1, 2
-    steps: [{ k: 'xa', t: 'Xã tiếp nhận', s: '03 ngày làm việc' }, { k: 'tinh', t: 'Tỉnh kiểm tra', s: '03 ngày làm việc' }, { t: 'Hội đồng GĐYK', s: '30 ngày làm việc' }, { t: 'Ra quyết định', s: '03 ngày làm việc' }, { t: 'Đang hưởng', s: 'chi theo quý' }] },
+    steps: [{ k: 'xa', t: 'Xã tiếp nhận', s: '03 ngày làm việc' }, { k: 'tinh', t: 'Tỉnh kiểm tra', s: '03 ngày làm việc' }, { t: 'Hội đồng GĐYK', s: '30 ngày làm việc' }, { t: 'Ra quyết định', s: '03 ngày làm việc' }, { k: 'dh', t: 'Đang hưởng', s: 'chi theo quý' }] },
   tt: { t: 'Cán bộ hưu từ trần', cc: 'NĐ 343/2025 Điều 4, 5, 6', soonNote: 'Dự kiến làm sau cùng (giai đoạn 7). Hỗ trợ tang lễ chưa đưa vào bản đầu (anh chốt 20/11/2026).',
     steps: [{ t: 'Ghi giảm: từ trần' }, { t: 'Dừng chế độ' }, { t: 'Hỗ trợ thân nhân (BHN)' }, { t: 'Thăm viếng' }, { t: 'Lên Mẫu 08' }] }
 };
@@ -2960,7 +2977,7 @@ const QD = {
     <li>Tâm thần: 01 lần mức lương cơ sở/quý. <span class="ref">[VBHN 33/VBHN-BQP]</span></li>
     <li>Từ trần sau khi có kết luận mà chưa có quyết định: thân nhân được hỗ trợ 01 lần bằng 02 lần mức lương cơ sở. <span class="ref">[NĐ 343 Điều 5 khoản 3]</span></li>
     <li>Danh mục bệnh: Thông tư 37.</li></ul>
-    <h4>Trên web</h4><ul><li>Bước 1 (xã): Tiếp nhận hồ sơ, tải Đơn Mẫu 01 điền sẵn, ô tình trạng bệnh tật vừa tìm theo danh mục TT37 vừa gõ tay, web tự đối chiếu mã bệnh. Chọn hồ sơ đủ giấy tờ, bấm Gửi đề nghị lên tỉnh, tải công văn UBND xã (Word), ký xong tải bản scan lên.</li><li>Bước 2 (tỉnh): kiểm tra từng hồ sơ, trả xã bổ sung hoặc không đủ điều kiện (ghi lý do), lập đợt đề nghị Phòng Hậu cần - Kỹ thuật thẩm định; tải công văn Phòng Chính trị, danh sách, phiếu thẩm định, thống kê.</li><li>Hạn hiển thị là 03 ngày làm việc tính bỏ thứ Bảy, Chủ nhật, chưa trừ ngày lễ.</li><li>Hồ sơ chiến sĩ mắc bệnh tâm thần (không phải cán bộ hưu) chỉ Bộ CHQS tỉnh quản lý; xã chỉ thấy trong bảng chi trả.</li></ul>`,
+    <h4>Trên web</h4><ul><li>Bước 1 (xã): Tiếp nhận hồ sơ, tải Đơn Mẫu 01 điền sẵn, ô tình trạng bệnh tật vừa tìm theo danh mục TT37 vừa gõ tay, web tự đối chiếu mã bệnh. Chọn hồ sơ đủ giấy tờ, bấm Gửi đề nghị lên tỉnh, tải công văn UBND xã (Word), ký xong tải bản scan lên.</li><li>Bước 2 (tỉnh): kiểm tra từng hồ sơ, trả xã bổ sung hoặc không đủ điều kiện (ghi lý do), lập đợt đề nghị Phòng Hậu cần - Kỹ thuật thẩm định; tải công văn Phòng Chính trị, danh sách, phiếu thẩm định, thống kê.</li><li>Hạn hiển thị là 03 ngày làm việc tính bỏ thứ Bảy, Chủ nhật, chưa trừ ngày lễ.</li><li>Bước 5 (Đang hưởng): danh sách người đang hưởng hỗ trợ bệnh hiểm nghèo, bệnh tâm thần và tiền năm chi trả, lấy từ hồ sơ cán bộ (ô Hỗ trợ bệnh hiểm nghèo, Thời gian hưởng BHN); người từ trần trong năm vẫn hưởng đến hết quý từ trần. Tải được Excel.</li><li>Hồ sơ chiến sĩ mắc bệnh tâm thần (không phải cán bộ hưu) chỉ Bộ CHQS tỉnh quản lý; xã chỉ thấy trong bảng chi trả.</li></ul>`,
   tt: `<ul><li>Cán bộ hưu từ trần: ghi giảm trong Mẫu 08 (phần GIẢM, ghi lý do kèm ngày). <span class="ref">[Mẫu 08]</span></li>
     <li>Bệnh hiểm nghèo đã có kết luận mà chưa có quyết định thì thân nhân được hỗ trợ 01 lần bằng 02 lần mức lương cơ sở. <span class="ref">[NĐ 343 Điều 5 khoản 3]</span></li>
     <li>Thời điểm dừng từng chế độ (an điều dưỡng, báo chí, bệnh hiểm nghèo): đối chiếu NĐ 343 Điều 4, 5, 6 khi làm tab này (cần xác minh nguyên văn).</li>
@@ -4210,9 +4227,38 @@ const bhnGiay_ = x => [x.don ? 'Đơn Mẫu 01' : '', x.tom ? 'Tóm tắt hồ s
 const bhnThieu_ = x => [x.don ? '' : 'Đơn Mẫu 01', x.tom ? '' : 'Tóm tắt bệnh án', x.qd ? '' : 'QĐ hưởng hưu'].filter(Boolean);
 const bhnBenh_ = x => `${esc(x.benh)}${bhnKhop_(x.benh).map(k => k.b ? ` <span class="tag ok" title="${esc(k.b.ten)}: ${esc(k.b.dk || 'không ghi điều kiện riêng')}">${esc(k.c)} · TT37 số ${k.b.stt}</span>` : ` <span class="tag warn" title="Mã này chưa thấy trong danh mục TT37, cần xác minh">${esc(k.c)} ngoài danh mục</span>`).join('')}`;
 
+/* v3.5.12 (góp ý 11/12/2026): bước "Đang hưởng": người đang hưởng hỗ trợ BHN, tâm thần trong năm chi trả, lấy thẳng từ DATA. */
+async function renderBhnDh(force){
+  const box = $('bhnBody'); if (!box) return;
+  box.innerHTML = '<p class="hint">Đang tải danh sách đang hưởng...</p>';
+  let d; try{ d = (!force && S.bhnDh && Date.now() - S.bhnDh.t < 60000) ? S.bhnDh.d : await api('bhnDangHuong', S.token); }
+  catch(err){ box.innerHTML = `<div class="errbox">${esc(err.message)}</div>`; return; }
+  S.bhnDh = { t: Date.now(), d };
+  const xa = isAdm() ? $('fXa').value : '', loc = S.bhnDhLoc || 'nam';
+  let L = d.list.filter(x => !xa || x.maXa === xa);
+  const coTien = x => x.tien > 0, khac = x => !coTien(x);
+  const nCb = L.filter(x => coTien(x) && !x.cstt).length, nTt = L.filter(x => coTien(x) && x.cstt).length, nTran = L.filter(x => coTien(x) && x.tuTran).length;
+  const tong = L.filter(coTien).reduce((a, x) => a + x.tien, 0), nKhac = L.filter(khac).length;
+  const V = loc === 'khac' ? L.filter(khac) : loc === 'all' ? L : L.filter(coTien);
+  const stTag = x => { const c = x.st === 'Đang hưởng' ? 'ok' : /^Từ trần|^Hưởng đến/.test(x.st) ? 'red' : 'warn'; return `<span class="tag ${c}">${esc(x.st)}</span>`; };
+  const row = (x, i) => `<tr><td class="c">${i + 1}</td><td><b>${esc(x.ten)}</b><div class="hint">${esc([x.ns, x.cb].filter(Boolean).join(' · '))}</div></td>` +
+    `<td>${esc(x.tenXa)}</td><td class="c">${esc(x.dt)}</td><td>${esc(x.cstt ? 'Chiến sĩ tâm thần' : 'Cán bộ hưu')}</td><td>${esc(x.benh)}</td>` +
+    `<td class="nw">${esc(x.tg)}</td><td>${stTag(x)}</td><td class="n">${nf(x.tien)}</td><td class="gc">${esc(x.gc)}</td></tr>`;
+  const btn = (k, t) => `<button class="btn${loc === k ? ' primary' : ''}" data-bhndh="${k}">${t}</button>`;
+  box.innerHTML = '<div class="stats">' + statBox(nf(nCb), 'Cán bộ hưu hưởng BHN năm ' + d.nam) + statBox(nf(nTt), 'Chiến sĩ mắc bệnh tâm thần') +
+      statBox(nf(nTran), 'Trong đó từ trần trong năm') + statBox(nf(tong), 'Tiền hỗ trợ năm ' + d.nam + ' (đồng)', 'total') + '</div>' +
+    '<div class="bdbar">' + btn('nam', 'Có tiền năm ' + d.nam + ' (' + (nCb + nTt) + ')') + btn('khac', 'Cần xem lại (' + nKhac + ')') + btn('all', 'Tất cả (' + L.length + ')') +
+      '<button class="btn" id="bhnDhXls">⬇ Tải Excel</button><span class="sp" style="flex:1"></span><button class="btn" id="bhnReload">↻ Tải lại</button></div>' +
+    '<div class="tbl-wrap"><table class="tb3"><thead><tr><th>TT</th><th>Họ và tên</th><th>Xã/phường</th><th>Đối tượng</th><th>Diện</th><th>Bệnh</th><th>Thời gian hưởng</th><th>Tình trạng</th><th class="n">Tiền năm ' + esc(d.nam) + '</th><th>Ghi chú</th></tr></thead><tbody>' +
+      (V.length ? V.map(row).join('') : '<tr><td colspan="10" class="empty">Không có ai.</td></tr>') + '</tbody></table></div>' +
+    `<p class="hint">Lấy từ cột "Hỗ trợ bệnh hiểm nghèo" và "Thời gian hưởng BHN" của hồ sơ cán bộ (tính lúc ${esc(d.luc)}). Mỗi quý: bệnh hiểm nghèo ${d.he.bhn} lần, bệnh tâm thần ${d.he.tt} lần lương cơ sở của quý. ` +
+    'Người từ trần trong năm (đã ghi giảm) vẫn hưởng đến hết quý từ trần. "Cần xem lại": có ghi bệnh nhưng chưa có thời gian hưởng, ghi sai dạng, đã hết hưởng hoặc hưởng từ năm sau. Sửa ở hồ sơ cán bộ (mục Danh sách cán bộ).</p>';
+  S.bhnDhV = V;
+}
 async function renderBhn(force){
   const box = $('bhnBody'); if (!box) return;
   const v = S.step.bhn || 'xa', adm = isAdm();
+  if (v === 'dh') return renderBhnDh(force);
   box.innerHTML = '<p class="hint">Đang tải hồ sơ đề nghị giám định...</p>';
   let L, F = {}; try{ L = await loadBhn(force); }catch(err){ box.innerHTML = `<div class="errbox">${esc(err.message)}</div>`; return; }
   try{ (await tepListC('BHN', force)).forEach(f => F[f.loai + ':' + f.khoa] = f); }catch(e){}
@@ -4373,6 +4419,13 @@ $('bhnBody').addEventListener('change', e => {
 $('bhnBody').addEventListener('click', async e => {
   const t = e.target;
   if (t.id === 'bhnReload') return renderBhn(true);
+  const dhb = t.closest('[data-bhndh]'); if (dhb){ S.bhnDhLoc = dhb.dataset.bhndh; return renderBhnDh(); } // v3.5.12
+  if (t.id === 'bhnDhXls'){ const V = S.bhnDhV || [], nam = S.bhnDh ? S.bhnDh.d.nam : '';
+    const td = v => `<td>${esc(v)}</td>`;
+    return dlHtml('Danh sach dang huong BHN tam than nam ' + nam + ' ' + today_().split('/').join('.'),
+      `<h3>DANH SÁCH ĐANG HƯỞNG HỖ TRỢ BỆNH HIỂM NGHÈO, BỆNH TÂM THẦN NĂM ${esc(nam)}</h3><table border="1"><tr><th>TT</th><th>Họ và tên</th><th>Ngày sinh</th><th>Cấp bậc</th><th>Xã/phường</th><th>Đối tượng</th><th>Diện</th><th>Bệnh</th><th>Thời gian hưởng</th><th>Tình trạng</th><th>Tiền năm ${esc(nam)} (đồng)</th><th>Ghi chú</th></tr>` +
+      V.map((x, i) => '<tr>' + [i + 1, x.ten, x.ns, x.cb, x.tenXa, x.dt, x.cstt ? 'Chiến sĩ tâm thần' : 'Cán bộ hưu', x.benh, x.tg, x.st].map(td).join('') + `<td>${x.tien}</td>` + td(x.gc) + '</tr>').join('') +
+      `<tr><td></td><td colspan="9"><b>Cộng</b></td><td><b>${V.reduce((a, x) => a + x.tien, 0)}</b></td><td></td></tr></table>`, 'xls', true); }
   if (t.id === 'bhnNew') return openBhn(null, null);
   if (t.id === 'bhnNewT') return openBhn(null, null, true);
   if (t.id === 'bhnTkAll') return bhnTkXls_(((S.bhnL && S.bhnL.list) || []).filter(x => [BHN_TT_.xa, BHN_TT_.gui, BHN_TT_.tra, BHN_TT_.hd].includes(x.tt)), 'Thong ke ho so BHN ton ' + today_().split('/').join('.'));
